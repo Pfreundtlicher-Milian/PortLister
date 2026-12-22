@@ -40,14 +40,48 @@ PortLister nutzt **Host-Networking**. Docker Desktop auf Windows/macOS ist nicht
 die Zielumgebung. Es werden weder `privileged`, Host-PID-Zugriff noch ein Mount
 des gesamten Host-Dateisystems benoetigt.
 
-## Schnellstart im LAN
+### Ubuntu Server 26.04 LTS
+
+Ubuntu 26.04 LTS ist eine passende Zielplattform; Docker fuehrt diese Version
+in seinen [offiziell unterstuetzten Ubuntu-Versionen](https://docs.docker.com/engine/install/ubuntu/)
+auf. Das ist noch kein Nachweis eines erfolgreichen PortLister-Containerlaufs
+auf deinem konkreten Server.
+
+Docker Engine mit Compose-Plugin muss bereits eingerichtet sein. Falls Docker
+fehlt, der verlinkten offiziellen Installationsanleitung folgen. Auf einem
+Server mit laufenden Diensten keine bestehenden Container-/Runtime-Pakete
+ungeprueft entfernen oder ersetzen.
+
+Vor dem Start pruefen:
+
+```sh
+docker version
+docker compose version
+```
+
+`docker version` muss sowohl Client als auch einen erreichbaren Server anzeigen.
+Eine installierte CLI oder eine erfolgreiche Compose-Konfigurationspruefung
+allein reichen nicht. Die folgenden Docker-Befehle benoetigen Zugriff auf den
+Daemon; bei fehlenden Rechten gegebenenfalls mit `sudo` ausfuehren, nicht die
+Socket-Rechte pauschal oeffnen.
+
+Go und Node.js muessen auf dem Produktionsserver nicht installiert sein:
+Das Image baut die Anwendung selbst. Fuer den ersten Build werden Internetzugriff
+auf die Image-/Paketquellen und Go-Module benoetigt. Die Ports `8080` und `23750`
+duerfen nicht bereits anderweitig belegt sein.
+
+## Schnellstart im LAN / auf Ubuntu 26.04
 
 Die folgenden Befehle auf deinem Linux-Server im Projektverzeichnis ausfuehren:
 
 ```sh
 cp config.example.json config.json
-docker compose up -d --build --wait
+docker compose config --quiet
+docker compose up -d --build --wait --wait-timeout 120
 ```
+
+Die Vorlage nur beim ersten Einrichten kopieren; eine vorhandene eigene
+`config.json` nicht ueberschreiben.
 
 Anschliessend `http://DEIN-SERVER:8080` oeffnen. Es werden weder Zugangsdaten
 noch Cookies oder Sitzungen angelegt. Die lokale Konfiguration ist von Git und
@@ -58,6 +92,41 @@ wenn Dienstnamen und Links nicht unverschluesselt uebertragen werden sollen.
 
 Das Dashboard bindet standardmaessig an alle IPv4-Interfaces. Firewall bzw.
 `listen` auf das gewuenschte LAN oder Loopback beschraenken.
+
+### Start auf dem Server kontrollieren
+
+```sh
+docker compose ps
+docker compose logs --tail=50 portlister docker-proxy
+curl --fail --silent --show-error --output /dev/null \
+  --write-out 'Health HTTP %{http_code}\n' http://127.0.0.1:8080/healthz
+curl --fail --silent --show-error http://127.0.0.1:8080/api/services
+```
+
+Erwartet werden beide Container im Zustand `healthy` und `Health HTTP 204`.
+Die API liefert einen JSON-Snapshot. Beim ersten Abruf kann `ready` noch `false`
+sein. Nach Abschluss der Erkennung erneut abrufen: `ready` soll `true` und
+`errors` eine leere Liste sein. Die Eintraege stehen in `services`; eine leere
+Dienstliste ist moeglich, wenn ausser PortLister keine passenden Dienste laufen.
+Der Healthcheck allein bestaetigt noch keine erfolgreiche Diensterkennung.
+
+Optional die Proxy-Begrenzung kontrollieren, ohne Docker-Metadaten auszugeben:
+
+```sh
+curl --silent --show-error --output /dev/null \
+  --write-out 'Containerliste HTTP %{http_code}\n' http://127.0.0.1:23750/containers/json
+curl --silent --show-error --output /dev/null \
+  --write-out 'Gesperrter Endpunkt HTTP %{http_code}\n' http://127.0.0.1:23750/version
+```
+
+Hier werden `200` fuer die erlaubte Containerliste und `403` fuer den gesperrten
+Endpunkt erwartet. Den Proxy nicht fuer diese Pruefung ans LAN binden.
+
+Falls der Start fehlschlaegt, zuerst die Compose-Logs lesen: typische Ursachen
+sind belegte Ports, fehlender Docker-Socket-Zugriff oder nicht erreichbare
+Image-/Paketquellen. Aenderungen an Firewall oder anderen laufenden Diensten
+nicht pauschal vornehmen. Ein erfolgreicher lokaler Test auf dem Server ersetzt
+ausserdem nicht den Zugriffstest vom gewuenschten LAN-/VPN-Client.
 
 ## Docker-Zugriff und Schutz
 

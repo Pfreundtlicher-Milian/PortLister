@@ -23,7 +23,7 @@ func TestDashboardAndAPIWithoutLogin(t *testing.T) {
 	})
 	cat.Refresh(context.Background())
 	handler := New(cat)
-	for _, path := range []string{"/", "/app.js", "/links.mjs", "/style.css", "/api/services"} {
+	for _, path := range []string{"/", "/app.js", "/links.mjs", "/style.css", "/icon.svg", "/api/services"} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest("GET", "http://server"+path, nil))
 		if w.Code != 200 || len(w.Result().Cookies()) != 0 {

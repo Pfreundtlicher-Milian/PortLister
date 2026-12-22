@@ -53,7 +53,7 @@ func Docker(ctx context.Context, baseURL string) model.Result {
 		return result
 	}
 	if err := decoder.Decode(new(any)); err != io.EOF || limited.N <= 0 || containers == nil {
-		result.Err = fmt.Errorf("Docker-Antwort zu gross oder ungueltig")
+		result.Err = fmt.Errorf("Docker-Antwort zu groß oder ungültig")
 		return result
 	}
 	for _, c := range containers {

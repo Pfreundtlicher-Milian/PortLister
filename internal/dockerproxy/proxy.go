@@ -57,8 +57,8 @@ func handler(client *http.Client) http.Handler {
 		}
 		body, err := io.ReadAll(io.LimitReader(response.Body, (4<<20)+1))
 		if err != nil || len(body) > 4<<20 {
-			slog.Error("Docker-Antwort unlesbar oder zu gross", "error", err)
-			http.Error(w, "Docker-Antwort unlesbar oder zu gross", http.StatusBadGateway)
+			slog.Error("Docker-Antwort unlesbar oder zu groß", "error", err)
+			http.Error(w, "Docker-Antwort unlesbar oder zu groß", http.StatusBadGateway)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

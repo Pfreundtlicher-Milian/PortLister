@@ -121,3 +121,34 @@ func TestRunRefreshesWithoutManualTrigger(t *testing.T) {
 	available.Store(false)
 	wait(0)
 }
+
+func TestAPIClassificationOverridesAndStaleDocumentation(t *testing.T) {
+	c := config.Config{
+		Listen: "0.0.0.0:8080", ProbeConcurrency: 1,
+		Overrides: []config.Override{{Port: 1900, Name: "Gerätedaten", URL: "https://api.example/docs"}},
+	}
+	failed := false
+	cat := New(c, func(context.Context) []model.Result {
+		if failed {
+			return []model.Result{{Source: "linux", Err: errors.New("unavailable")}}
+		}
+		return []model.Result{{Source: "linux", Services: []model.Service{{Address: "0.0.0.0", Port: 1900, Source: "linux"}}}}
+	}, func(context.Context, string, int, time.Duration) discovery.ProbeResult {
+		if failed {
+			return discovery.ProbeResult{}
+		}
+		return discovery.ProbeResult{Scheme: "http", Title: "API", API: true, DocsPath: "/docs", SchemaPath: "/openapi.json"}
+	})
+	cat.Refresh(context.Background())
+	service := cat.Snapshot().Services[0]
+	if !service.API || service.Category != "APIs" || service.DocsPath != "/docs" || service.Name != "Gerätedaten" ||
+		service.URL != "https://api.example/docs" || service.SchemaPath != "/openapi.json" {
+		t.Fatalf("API metadata/overrides lost: %+v", service)
+	}
+	failed = true
+	cat.Refresh(context.Background())
+	service = cat.Snapshot().Services[0]
+	if !service.Stale || !service.API || service.Category != "APIs" || service.DocsPath != "/docs" {
+		t.Fatalf("stale API metadata lost: %+v", service)
+	}
+}

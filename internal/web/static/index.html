@@ -3,30 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PortLister | Dienste</title>
+  <title>PortLister | Dienstverzeichnis</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/">Port<span>Lister</span></a>
+    <a class="brand" href="/" aria-label="PortLister Startseite"><img src="/icon.svg" width="40" height="40" alt=""><span class="brand-name">Port<span>Lister</span></span></a>
     <span class="local-label">LAN / VPN</span>
   </header>
   <main>
-    <div class="eyebrow">DEIN SERVER. DEINE DIENSTE.</div>
-    <h1>Alles an einem Ort.</h1>
-    <p class="intro">Weboberflaechen und TCP-Dienste dieses Servers, automatisch erkannt und sortiert.</p>
-    <p class="notice">Ein erkannter Listener ist keine Garantie fuer die Erreichbarkeit von deinem Geraet. Firewall, DNS und Zertifikate koennen den Zugriff beeinflussen.</p>
-    <p class="notice">Diese Version hat keine Anmeldung. Zugriff nur im vertrauenswuerdigen LAN/VPN oder per Firewall bzw. Reverse Proxy beschraenken.</p>
+    <div class="eyebrow">DEIN SERVER. KLARER ÜBERBLICK.</div>
+    <h1>Alle Dienste.<br><span>Ein Überblick.</span></h1>
+    <p class="intro">Weboberflächen, APIs und TCP-Dienste dieses Servers. Automatisch erkannt, übersichtlich sortiert und direkt verlinkt.</p>
+    <div class="summary" aria-label="Dienstübersicht">
+      <div><strong id="total-count">–</strong><span>Dienste</span></div>
+      <div><strong id="web-count">–</strong><span>Web-UIs</span></div>
+      <div><strong id="api-count">–</strong><span>APIs</span></div>
+    </div>
+    <div class="notices">
+      <p class="notice"><strong>Geschütztes Netz verwenden.</strong> Diese Version hat keine Anmeldung. Zugriff auf ein vertrauenswürdiges LAN/VPN begrenzen oder per Firewall bzw. Reverse Proxy schützen.</p>
+      <p class="notice">Die lokale Erkennung garantiert keine Erreichbarkeit von deinem Gerät. Firewall, DNS und Zertifikate können den Zugriff beeinflussen.</p>
+    </div>
     <div class="toolbar">
-      <label class="search">Dienste durchsuchen<input id="search" type="search" placeholder="Name, Port oder Protokoll ..." autocomplete="off"></label>
+      <label class="search">Dienste durchsuchen<input id="search" type="search" placeholder="Name, Port oder Protokoll …" autocomplete="off"></label>
       <label>Kategorie<select id="category"><option value="">Alle Kategorien</option></select></label>
     </div>
-    <div class="statusline"><span id="count">Dienste werden geladen ...</span><span id="updated"></span></div>
+    <div class="statusline"><span id="count">Dienste werden geladen …</span><span id="updated"></span></div>
     <p id="error" class="warning" role="alert" hidden></p>
     <p id="empty" class="empty" hidden></p>
     <div id="services" aria-live="polite"></div>
   </main>
-  <footer>PortLister &middot; Nur der eigene Server &middot; Aktualisierung ohne Neuladen</footer>
+  <footer><strong>PortLister</strong><span>Nur dieser Server · Automatische Aktualisierung</span></footer>
 </body>
 </html>

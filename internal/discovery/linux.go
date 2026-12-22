@@ -25,7 +25,7 @@ func ParseTCP(r io.Reader, ipv6 bool, order binary.ByteOrder) ([]model.Service, 
 	for scanner.Scan() {
 		fields := strings.Fields(scanner.Text())
 		if len(fields) < 4 {
-			return nil, fmt.Errorf("ungueltige TCP-Tabellenzeile")
+			return nil, fmt.Errorf("ungültige TCP-Tabellenzeile")
 		}
 		if fields[3] != "0A" {
 			continue
@@ -37,14 +37,14 @@ func ParseTCP(r io.Reader, ipv6 bool, order binary.ByteOrder) ([]model.Service, 
 		}
 		raw, err := hex.DecodeString(addr)
 		if !ok || err != nil || len(raw) != size {
-			return nil, fmt.Errorf("ungueltige TCP-Adresse %q", fields[1])
+			return nil, fmt.Errorf("ungültige TCP-Adresse %q", fields[1])
 		}
 		for i := 0; i < len(raw); i += 4 {
 			binary.BigEndian.PutUint32(raw[i:i+4], order.Uint32(raw[i:i+4]))
 		}
 		port, err := strconv.ParseUint(portHex, 16, 16)
 		if err != nil || port == 0 {
-			return nil, fmt.Errorf("ungueltiger TCP-Port %q", portHex)
+			return nil, fmt.Errorf("ungültiger TCP-Port %q", portHex)
 		}
 		ip := net.IP(raw)
 		if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsMulticast() {

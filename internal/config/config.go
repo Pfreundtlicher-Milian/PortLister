@@ -39,7 +39,7 @@ func WebURL(raw string) error {
 		return errors.New("URL muss eine absolute HTTP-/HTTPS-Adresse ohne Zugangsdaten sein")
 	}
 	if strings.HasPrefix(u.Host, "[") && net.ParseIP(u.Hostname()) == nil {
-		return errors.New("URL enthaelt eine ungueltige IPv6-Adresse")
+		return errors.New("URL enthält eine ungültige IPv6-Adresse")
 	}
 	if u.Port() != "" {
 		port, err := strconv.Atoi(u.Port())
@@ -87,13 +87,13 @@ func (c Config) Validate() error {
 	}
 	if c.RefreshSeconds < 5 || c.RefreshSeconds > 86400 || c.ProbeTimeoutMS < 100 || c.ProbeTimeoutMS > 10000 ||
 		c.ProbeConcurrency < 1 || c.ProbeConcurrency > 64 {
-		return errors.New("ungueltige Limits: refresh_seconds 5..86400, probe_timeout_ms 100..10000, probe_concurrency 1..64")
+		return errors.New("ungültige Limits: refresh_seconds 5..86400, probe_timeout_ms 100..10000, probe_concurrency 1..64")
 	}
 	if c.DockerURL != "" {
 		u, err := url.Parse(c.DockerURL)
 		if err != nil || WebURL(c.DockerURL) != nil || u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
 			(u.Path != "" && u.Path != "/") || !net.ParseIP(u.Hostname()).IsLoopback() {
-			return errors.New("docker_url muss eine HTTP-Loopback-Adresse des eingeschraenkten Proxys sein")
+			return errors.New("docker_url muss eine HTTP-Loopback-Adresse des eingeschränkten Proxys sein")
 		}
 	}
 	if c.PublicBaseURL != "" {
@@ -107,16 +107,16 @@ func (c Config) Validate() error {
 	}
 	for _, p := range c.ExcludePorts {
 		if p < 1 || p > 65535 {
-			return errors.New("exclude_ports: Port ausserhalb 1..65535")
+			return errors.New("exclude_ports: Port außerhalb 1..65535")
 		}
 	}
 	for _, o := range c.Overrides {
 		if o.Port < 1 || o.Port > 65535 || (o.Address != "" && net.ParseIP(o.Address) == nil) {
-			return errors.New("override: gueltiger Port und optionale IP-Adresse erforderlich")
+			return errors.New("override: gültiger Port und optionale IP-Adresse erforderlich")
 		}
 		if o.URL != "" {
 			if err := WebURL(o.URL); err != nil {
-				return fmt.Errorf("override fuer Port %d: %w", o.Port, err)
+				return fmt.Errorf("override für Port %d: %w", o.Port, err)
 			}
 		}
 	}

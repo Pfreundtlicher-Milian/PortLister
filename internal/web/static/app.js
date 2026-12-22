@@ -1,4 +1,4 @@
-import { serviceURL } from "./links.mjs";
+import { groupServices, serviceURL } from "./links.mjs";
 
 const byId = (id) => document.getElementById(id);
 function showError(message) {
@@ -23,9 +23,10 @@ async function request(path) {
     if (!snapshot) return;
     const search = byId("search").value.toLocaleLowerCase();
     const category = byId("category").value;
-    const filtered = snapshot.services.filter((s) =>
+    const services = groupServices(snapshot.services);
+    const filtered = services.filter((s) =>
       (!category || s.category === category) &&
-      [s.name, s.port, s.protocol, s.title, s.address, s.source].join(" ").toLocaleLowerCase().includes(search),
+      [s.name, s.port, s.protocol, s.title, s.addresses.join(" "), s.source].join(" ").toLocaleLowerCase().includes(search),
     );
     const root = byId("services");
     root.replaceChildren();
@@ -37,31 +38,41 @@ async function request(path) {
         const card = element("article", "card");
         const top = element("div", "card-top");
         top.append(element("span", "port", `:${service.port}`));
-        top.append(element("span", service.stale ? "badge stale" : "badge", service.stale ? "Veraltet" : "Lokal erkannt"));
+        const badges = element("div", "badges");
+        if (service.api) badges.append(element("span", "badge api", "API"));
+        if (service.addresses.length > 1) badges.append(element("span", "badge", "IPv4 + IPv6"));
+        badges.append(element("span", service.stale ? "badge stale" : "badge", service.stale ? "Veraltet" : "Lokal erkannt"));
+        top.append(badges);
         card.append(top, element("h3", "", service.name));
         const protocol = service.protocol || "TCP / Protokoll unbekannt";
         card.append(element("p", "muted", protocol));
-        card.append(element("p", "detail", `Quelle: ${service.source} | Bindung: ${service.address}`));
+        card.append(element("p", "detail", `Quelle: ${service.source} | ${service.addresses.length > 1 ? "Bindungen" : "Bindung"}: ${service.addresses.join(", ")}`));
         if (service.title && service.title !== service.name) card.append(element("p", "detail", service.title));
         if (service.stale) {
           card.append(element("p", "detail", `Zuletzt erkannt: ${new Date(service.observed_at).toLocaleString("de-DE")}`));
         }
         const url = serviceURL(service, snapshot.public_base_url || window.location.href);
         if (url) {
-          const link = element("a", "open-link", "Weboberflaeche oeffnen");
+          const label = service.api
+            ? service.url ? "API öffnen" : service.docs_path ? "API-Dokumentation öffnen" : "OpenAPI-Schema öffnen"
+            : "Weboberfläche öffnen";
+          const link = element("a", "open-link", label);
           link.href = url;
           link.target = "_blank";
           link.rel = "noopener noreferrer";
           card.append(link);
         } else {
-          card.append(element("span", "detail no-link", "Keine Weboberflaeche erkannt"));
+          card.append(element("span", "detail no-link", "Keine Weboberfläche erkannt"));
         }
         grid.append(card);
       }
       section.append(grid);
       root.append(section);
     }
-    byId("count").textContent = `${filtered.length} von ${snapshot.services.length} Diensten`;
+    byId("total-count").textContent = services.length;
+    byId("web-count").textContent = services.filter((s) => s.scheme && !s.api).length;
+    byId("api-count").textContent = services.filter((s) => s.api).length;
+    byId("count").textContent = `${filtered.length} von ${services.length} Diensten`;
     byId("empty").hidden = filtered.length !== 0 || !snapshot.ready;
     byId("empty").textContent = snapshot.errors.length && !snapshot.services.length
       ? "Die Diensterkennung ist fehlgeschlagen. Details stehen oben."
@@ -78,11 +89,11 @@ async function request(path) {
       if ([...select.options].some((option) => option.value === selected)) select.value = selected;
       byId("updated").textContent = snapshot.ready
         ? `Erkennung: ${new Date(snapshot.updated_at).toLocaleString("de-DE")}`
-        : "Erste Erkennung laeuft ...";
+        : "Erste Erkennung läuft …";
       showError(snapshot.errors.join(" | "));
       render();
     } catch (error) {
-      showError(`${error.message} Angezeigte Daten koennen veraltet sein.`);
+      showError(`${error.message} Angezeigte Daten können veraltet sein.`);
     } finally {
       window.setTimeout(poll, 5000);
     }

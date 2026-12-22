@@ -14,6 +14,9 @@ type Service struct {
 	Scheme     string    `json:"scheme,omitempty"`
 	Protocol   string    `json:"protocol,omitempty"`
 	Title      string    `json:"title,omitempty"`
+	API        bool      `json:"api,omitempty"`
+	DocsPath   string    `json:"docs_path,omitempty"`
+	SchemaPath string    `json:"schema_path,omitempty"`
 	Category   string    `json:"category"`
 	URL        string    `json:"url,omitempty"`
 	Stale      bool      `json:"stale"`

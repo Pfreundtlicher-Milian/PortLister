@@ -3,6 +3,8 @@ package discovery
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -16,8 +18,35 @@ import (
 )
 
 type ProbeResult struct {
-	Scheme string
-	Title  string
+	Scheme     string
+	Title      string
+	API        bool
+	DocsPath   string
+	SchemaPath string
+}
+
+type probePage struct {
+	StatusCode int
+	Body       []byte
+}
+
+func fetchPage(ctx context.Context, client *http.Client, target string, limit int64) (probePage, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return probePage{}, err
+	}
+	req.Header.Set("User-Agent", "PortLister/1 local-service-discovery")
+	resp, err := client.Do(req)
+	if err != nil {
+		return probePage{}, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if int64(len(body)) > limit {
+		body = body[:limit]
+		err = errors.New("Antwort überschreitet das Größenlimit")
+	}
+	return probePage{StatusCode: resp.StatusCode, Body: body}, err
 }
 
 func Probe(ctx context.Context, address string, port int, timeout time.Duration) ProbeResult {
@@ -45,26 +74,58 @@ func Probe(ctx context.Context, address string, port int, timeout time.Duration)
 	}
 	// HTTPS first also handles TLS listeners that return an HTTP error to plaintext.
 	for _, scheme := range []string{"https", "http"} {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, scheme+"://"+net.JoinHostPort(address, strconv.Itoa(port))+"/", nil)
-		if err != nil {
-			return ProbeResult{}
-		}
-		req.Header.Set("User-Agent", "PortLister/1 local-service-discovery")
-		resp, err := client.Do(req)
-		if err != nil {
+		base := scheme + "://" + net.JoinHostPort(address, strconv.Itoa(port))
+		page, err := fetchPage(ctx, client, base+"/", 64<<10)
+		if err != nil && page.StatusCode == 0 {
 			continue
 		}
-		title := ReadTitle(io.LimitReader(resp.Body, 64<<10))
-		resp.Body.Close()
-		return ProbeResult{Scheme: scheme, Title: title}
+		// Response headers still identify HTTP when its body is incomplete or truncated.
+		result := ProbeResult{Scheme: scheme, Title: ReadTitle(strings.NewReader(string(page.Body)))}
+		if (page.StatusCode >= 200 && page.StatusCode < 300) || page.StatusCode == http.StatusNotFound {
+			apiCtx, cancel := context.WithTimeout(ctx, timeout)
+			detectAPI(apiCtx, client, base, &result)
+			cancel()
+		}
+		return result
 	}
 	return ProbeResult{}
+}
+
+func detectAPI(ctx context.Context, client *http.Client, base string, result *ProbeResult) {
+	page, err := fetchPage(ctx, client, base+"/openapi.json", 1<<20)
+	if err != nil || page.StatusCode != http.StatusOK {
+		return
+	}
+	var schema struct {
+		OpenAPI string                     `json:"openapi"`
+		Swagger string                     `json:"swagger"`
+		Paths   map[string]json.RawMessage `json:"paths"`
+		Info    struct {
+			Title string `json:"title"`
+		} `json:"info"`
+	}
+	if err := json.Unmarshal(page.Body, &schema); err != nil || schema.Paths == nil ||
+		(!strings.HasPrefix(schema.OpenAPI, "3.") && schema.Swagger != "2.0") || cleanTitle(schema.Info.Title) == "" {
+		return
+	}
+	result.API, result.SchemaPath, result.Title = true, "/openapi.json", cleanTitle(schema.Info.Title)
+	for _, path := range []string{"/docs", "/redoc"} {
+		page, err := fetchPage(ctx, client, base+path, 64<<10)
+		if err != nil || page.StatusCode != http.StatusOK {
+			continue
+		}
+		body := strings.ToLower(string(page.Body))
+		if strings.Contains(body, "swaggeruibundle") || strings.Contains(body, "<redoc") || strings.Contains(body, "redoc.init(") {
+			result.DocsPath = path
+			return
+		}
+	}
 }
 
 func localIP(ip net.IP) bool {
 	addresses, err := net.InterfaceAddrs()
 	if err != nil {
-		slog.Warn("Lokale Netzwerkadressen konnten nicht gelesen werden; Protokollpruefung ausgelassen", "error", err)
+		slog.Warn("Lokale Netzwerkadressen konnten nicht gelesen werden; Protokollprüfung ausgelassen", "error", err)
 		return false
 	}
 	for _, address := range addresses {
@@ -95,15 +156,19 @@ func ReadTitle(r io.Reader) string {
 		case html.EndTagToken:
 			name, _ := tokenizer.TagName()
 			if inTitle && strings.EqualFold(string(name), "title") {
-				value := strings.Join(strings.FieldsFunc(text.String(), func(r rune) bool {
-					return unicode.IsSpace(r) || unicode.IsControl(r)
-				}), " ")
-				runes := []rune(value)
-				if len(runes) > 160 {
-					value = string(runes[:160])
-				}
-				return value
+				return cleanTitle(text.String())
 			}
 		}
 	}
+}
+
+func cleanTitle(value string) string {
+	value = strings.Join(strings.FieldsFunc(value, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}), " ")
+	runes := []rune(value)
+	if len(runes) > 160 {
+		value = string(runes[:160])
+	}
+	return value
 }

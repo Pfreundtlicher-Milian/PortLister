@@ -97,7 +97,7 @@ func TestLinuxDockerAndAutomaticLifecycle(t *testing.T) {
 	snapshot := await(t, client, base, func(snapshot catalog.Snapshot) bool {
 		var native, docker bool
 		for _, service := range snapshot.Services {
-			if service.Port == port && service.Title == "PortLister Lifecycle Fixture" && service.Category == "Weboberflaechen" {
+			if service.Port == port && service.Title == "PortLister Lifecycle Fixture" && service.Category == "Weboberflächen" {
 				native = true
 			}
 			if service.Port == dockerService.Port && strings.Contains(service.Source, "docker") && service.Scheme == "http" {

@@ -9,7 +9,12 @@ services:
     security_opt: [no-new-privileges:true]
     pids_limit: 128
     volumes:
-      - ./config.json:/etc/portlister/config.json:ro
+      - type: bind
+        source: ./config.json
+        target: /etc/portlister/config.json
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       docker-proxy:
         condition: service_healthy
@@ -40,4 +45,5 @@ services:
       retries: 3
 networks:
   docker-api:
-    internal: true
+    driver: bridge
+    internal: false

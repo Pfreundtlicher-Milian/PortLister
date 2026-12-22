@@ -49,8 +49,14 @@ Der Betrieb erfolgt mit Docker Engine und Compose im LAN/VPN.
   Containerports und Loopback-only Bindings nicht anzeigen.
 - Bindings anhand Adresse und Port unterscheiden; IPv4, IPv6 und native
   Byte-Reihenfolge beim Lesen der Linux-Tabellen beruecksichtigen.
-- Protokollpruefungen bleiben lokal, zeitlich und in Groesse/Parallelitaet
-  begrenzt. Keine Redirects verfolgen oder URL-Overrides als Scan-Ziele verwenden.
+  Die JSON-API behält einzelne Bindings. Nur die Oberfläche fasst passende
+  Wildcard-Bindungen `0.0.0.0` und `::` mit gleichen Dienstinformationen zusammen.
+  Konkrete unterschiedliche IP-Adressen bleiben getrennt sichtbar.
+- Protokollprüfungen bleiben lokal, zeitlich und in Größe/Parallelität begrenzt.
+  Keine Redirects verfolgen oder URL-Overrides als Scan-Ziele verwenden.
+  API-Erkennung nutzt nur feste lokale Pfade: `/openapi.json`, danach bei
+  bestätigtem Schema `/docs` und `/redoc`. Schema-/Dokumentations-URLs aus
+  Antworten nicht als weitere Scan-Ziele übernehmen.
 - Fehler sichtbar anzeigen und protokollieren. Bei Discovery-Fehlern letzte
   betroffene Daten als veraltet erhalten, nicht als erfolgreichen leeren Katalog
   ausgeben. Erfolgreich erkannte Entfernungen muessen aus der Liste verschwinden.
@@ -62,8 +68,9 @@ Der Betrieb erfolgt mit Docker Engine und Compose im LAN/VPN.
 - Vor Aenderungen bestehende Implementierung und zugehoerige Tests lesen.
   Aenderungen klein halten und vorhandene Pakete/Standardbibliothek wiederverwenden.
 - Go-Code mit `gofmt` formatieren. Neue Abhaengigkeiten nur bei echtem Bedarf.
-- Deutsche Oberflaechen- und Dokumentationstexte sowie die vorhandene
-  ASCII-Schreibweise beibehalten.
+- Deutsche Oberflächen- und Dokumentationstexte mit Umlauten schreiben.
+  Die Oberfläche verwendet das eigene PortLister-Branding mit Server-Symbol,
+  Blau-/Schiefertönen und ohne externe Laufzeit-Assets oder Fremdmarken.
 - Bei Konfigurations-/Verhaltensaenderungen Beispielkonfiguration, direkte
   Aufrufer, Tests und README konsistent halten.
 - Lokale Konfiguration oder vertrauliche Server-/Docker-Daten nicht einchecken.

@@ -126,8 +126,10 @@ func (c *Catalog) Refresh(ctx context.Context) {
 				if s.Stale && result.Scheme == "" {
 					old := previous[s.Key()]
 					result.Scheme, result.Title = old.Scheme, old.Title
+					result.API, result.DocsPath, result.SchemaPath = old.API, old.DocsPath, old.SchemaPath
 				}
 				s.Scheme, s.Title = result.Scheme, result.Title
+				s.API, s.DocsPath, s.SchemaPath = result.API, result.DocsPath, result.SchemaPath
 				s.Category = "Unbekannt"
 				if s.Name != "" {
 					s.Category = "Weitere TCP-Dienste"
@@ -143,8 +145,12 @@ func (c *Catalog) Refresh(ctx context.Context) {
 					s.Name = "Unbekannter Dienst"
 				}
 				if result.Scheme != "" {
-					s.Category = "Weboberflaechen"
+					s.Category = "Weboberflächen"
 					s.Protocol = strings.ToUpper(result.Scheme)
+				}
+				if result.API {
+					s.Category = "APIs"
+					s.Protocol = strings.ToUpper(result.Scheme) + " / OpenAPI"
 				}
 				for _, override := range c.config.Overrides {
 					if !matches(override, *s) {
@@ -155,7 +161,9 @@ func (c *Catalog) Refresh(ctx context.Context) {
 					}
 					if override.URL != "" {
 						s.URL = override.URL
-						s.Category = "Weboberflaechen"
+						if !s.API {
+							s.Category = "Weboberflächen"
+						}
 					}
 					if override.Category != "" {
 						s.Category = override.Category

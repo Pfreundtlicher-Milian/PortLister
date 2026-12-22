@@ -1,9 +1,12 @@
 # PortLister
 
-Ein automatisch aktualisiertes Dienstverzeichnis fuer deinen Linux-Server.
-PortLister zeigt netzwerkgebundene TCP-Dienste und veroeffentlichte Docker-Ports
-kategorisiert an. Erkannte HTTP-/HTTPS-Oberflaechen lassen sich direkt oeffnen.
-Die Anwendung ist fuer ein vertrauenswuerdiges LAN oder VPN gedacht.
+Ein automatisch aktualisiertes Dienstverzeichnis für deinen Linux-Server.
+PortLister zeigt netzwerkgebundene TCP-Dienste und veröffentlichte Docker-Ports
+kategorisiert an. Erkannte HTTP-/HTTPS-Oberflächen und API-Dokumentationen
+lassen sich direkt öffnen. Die Oberfläche verwendet ein eigenes PortLister-
+Branding mit Server-Symbol und Blau-/Schiefertönen, ohne externe Schriftarten
+oder andere Laufzeit-Assets.
+Die Anwendung ist für ein vertrauenswürdiges LAN oder VPN gedacht.
 **Diese erste Version hat bewusst keine Anmeldung.** Jeder, der den Dashboard-Port
 erreichen kann, kann auch die Dienstliste und die API lesen. Fuer andere Netze
 Zugriff per Firewall oder authentifizierendem Reverse Proxy begrenzen.
@@ -13,6 +16,8 @@ Zugriff per Firewall oder authentifizierendem Reverse Proxy begrenzen.
 - Linux-Listener aus dem Host-Netzwerk lesen, ohne fremde Rechner zu scannen.
 - Docker-Namen und veroeffentlichte TCP-Ports ueber einen eingeschraenkten Proxy ergaenzen.
 - HTTP/HTTPS lokal pruefen und, falls vorhanden, den Seitentitel anzeigen.
+- OpenAPI-Schnittstellen erkennen und nach Möglichkeit direkt zur Dokumentation verlinken.
+- Zusammengehörige IPv4-/IPv6-Wildcard-Bindungen auf einer Karte anzeigen.
 - Neue, geaenderte und entfernte Dienste automatisch uebernehmen (standardmaessig alle 60 Sekunden).
 - Kategorien, Suche, eigene Namen/Links und ausgeblendete Ports.
 - IPv4 und IPv6; keine UDP-Erkennung.
@@ -128,6 +133,62 @@ Image-/Paketquellen. Aenderungen an Firewall oder anderen laufenden Diensten
 nicht pauschal vornehmen. Ein erfolgreicher lokaler Test auf dem Server ersetzt
 ausserdem nicht den Zugriffstest vom gewuenschten LAN-/VPN-Client.
 
+### Fehler: config.json ist ein Verzeichnis
+
+Die Meldung `read /etc/portlister/config.json: is a directory` bedeutet, dass
+statt der Konfigurationsdatei ein Verzeichnis eingebunden wurde. Bei aelteren
+Projektstaenden konnte Docker dieses Verzeichnis automatisch anlegen, wenn
+`config.json` beim ersten Start noch fehlte. Die aktuelle Mount-Konfiguration
+verhindert das automatische Anlegen einer fehlenden Quelle.
+
+Im Projektverzeichnis kontrollieren:
+
+```sh
+ls -ld -- config.json
+```
+
+Beginnt die Ausgabe mit `d`, handelt es sich um ein Verzeichnis. Ein versehentlich
+angelegtes, leeres Verzeichnis laesst sich so durch die Vorlage ersetzen:
+
+```sh
+sudo docker compose stop portlister &&
+sudo rmdir -- config.json &&
+cp config.example.json config.json &&
+sudo docker compose up -d --no-deps --force-recreate --wait --wait-timeout 120 portlister
+```
+
+`rmdir` entfernt ausschliesslich ein leeres Verzeichnis. Bei einem Fehler
+stoppt die Befehlskette; vorhandene Inhalte nicht ungeprueft loeschen. Wenn
+bereits eine eigene Konfigurationsdatei existiert, diese statt der Vorlage
+verwenden. Der PortLister-Container wird neu erstellt, damit der Mount auf die
+neue Datei zeigt; andere laufende Dienste bleiben unveraendert. Der Proxy muss
+fuer diesen Start mit `--no-deps` bereits laufen.
+
+### Fehler: Docker-Proxy nicht erreichbar
+
+Wenn `127.0.0.1:23750` die Verbindung verweigert, obwohl der Proxy als `healthy`
+angezeigt wird, zuerst die veröffentlichte Adresse und das Compose-Netz prüfen.
+Der Healthcheck läuft innerhalb des Containers und beweist nicht, dass der
+Host den veröffentlichten Port erreicht.
+
+Die aktuelle Compose-Datei verwendet für `docker-api` eine normale Bridge
+(`driver: bridge`, `internal: false`). Ältere Stände mit `internal: true`
+konnten die Verbindung vom Host zum veröffentlichten Proxy-Port verhindern.
+Die Portfreigabe bleibt ausschließlich `127.0.0.1:23750:2375`; niemals auf
+`0.0.0.0` erweitern.
+
+Nach Übernahme der aktualisierten Compose-Datei das Netz neu erstellen:
+
+```sh
+sudo docker compose down &&
+sudo docker compose up -d --build --wait --wait-timeout 120
+```
+
+Ein Container-Neustart allein ändert die Netzwerkeigenschaft nicht. Diese Befehle
+unterbrechen nur diesen Compose-Stack; die eigene `config.json` bleibt erhalten.
+Anschließend die oben gezeigten Proxy-Prüfungen wiederholen: Containerliste `200`,
+gesperrter Endpunkt `/version` weiterhin `403`.
+
 ## Docker-Zugriff und Schutz
 
 Compose startet zwei Container aus demselben Image:
@@ -168,7 +229,7 @@ ausfuehren. Die automatische Diensterkennung selbst benoetigt keinen Neustart.
 | --- | --- |
 | `listen` | Lokale IP mit Dashboard-Port, z. B. `0.0.0.0:8080`, `192.168.1.10:8080` oder `[::]:8080` |
 | `refresh_seconds` | Abstand der Erkennung, 5 bis 86400 Sekunden; keine ueberlappenden Laeufe |
-| `probe_timeout_ms` | Zeitlimit je HTTP-/HTTPS-Versuch, 100 bis 10000 ms |
+| `probe_timeout_ms` | Zeitlimit je HTTP-/HTTPS-Versuch und zusätzlich gemeinsames Budget für die API-Erkennung, 100 bis 10000 ms |
 | `probe_concurrency` | Gleichzeitige Dienstpruefungen, 1 bis 64 |
 | `docker_url` | HTTP-Loopback-Adresse des eingeschraenkten Proxys oder leer |
 | `public_base_url` | Optionaler externer Ursprung, z. B. `https://server.example`; keine Unterpfade |
@@ -202,12 +263,39 @@ PortLister und der konfigurierte Proxy-Port werden standardmaessig ausgeblendet,
 auch wenn dort weitere Adress-Bindings existieren. Nicht veroeffentlichte
 Containerports werden nie aufgenommen. Bei Containern im Host-Netzwerk laesst
 sich der einzelne Port ohne Host-Prozessrechte nicht immer einem Container
-zuordnen. Mehrere Listener auf demselben Port, aber unterschiedlichen Adressen,
-bleiben als unterschiedliche Eintraege sichtbar.
+zuordnen. Konkrete unterschiedliche IP-Adressen bleiben getrennt. Passende
+Wildcard-Bindungen `0.0.0.0` und `::` mit gleichem Port und gleichen
+Dienstinformationen werden nur in der Oberfläche zu einer Karte mit
+**IPv4 + IPv6** zusammengefasst. Beide Bindungen bleiben auf der Karte sichtbar;
+die JSON-API behält die einzelnen Einträge. Unterschiedliche Dienste auf
+demselben Port werden nicht allein anhand der Portnummer zusammengelegt.
 
 Bei Proxy-Portwechsel sowohl `compose.yaml` als auch `docker_url` anpassen.
 Bei Dashboard-Portwechsel genuegt `listen`; der Healthcheck liest dieselbe
 Konfiguration.
+
+### APIs und Dokumentation
+
+Nach erfolgreicher HTTP-/HTTPS-Erkennung prüft PortLister bei einer erfolgreichen
+Startseite oder HTTP `404` zusätzlich den festen lokalen Pfad `/openapi.json`.
+Eine passende OpenAPI-3-/Swagger-2-Deklaration mit Titel und `paths` kennzeichnet
+den Dienst als **API**, verwendet den Schematitel und ordnet ihn unter **APIs**
+ein. Anschließend werden `/docs` und `/redoc` auf Swagger UI bzw. ReDoc geprüft.
+Der Link führt zur erkannten Dokumentation, ansonsten zum OpenAPI-Schema.
+
+Das ist eine begrenzte Erkennung, keine Garantie für jede API: andere Schemapfade,
+geschützte Dokumentationen oder individuelle Oberflächen werden nicht
+automatisch erkannt. Solche Dienste lassen sich über `overrides` benennen und
+verlinken, beispielsweise:
+
+```json
+{"port": 1900, "name": "Meine API", "category": "APIs", "url": "http://DEIN-SERVER:1900/docs"}
+```
+
+Den Servernamen im manuellen Link ersetzen. Ein solcher Override legt Name,
+Kategorie und Link fest; das API-Abzeichen setzt weiterhin eine erkannte
+OpenAPI-Deklaration voraus. Eigene Kategorien und URLs haben Vorrang vor den
+automatischen Vorschlägen.
 
 ## HTTPS und Reverse Proxy
 
@@ -267,9 +355,12 @@ vielen langsamen Ports laenger dauern als das eingestellte Intervall.
 Die API ist nur lesend. Der Docker-Proxy bleibt trotz entfallener Anmeldung
 eng eingeschraenkt und von externen Interfaces abgeschirmt.
 
-Die lokalen Protokollpruefungen sind begrenzte GET-Anfragen an `/` ohne
-Zugangsdaten, ohne Weiterleitung und ohne Internet-Proxy. Dennoch koennen sie
-Zugriffs-/TLS-Fehlermeldungen in den Logs der Zielanwendungen erzeugen.
+Die lokalen Protokollprüfungen sind begrenzte GET-Anfragen an `/` sowie zur
+API-Erkennung an `/openapi.json`, `/docs` und `/redoc`. Sie verwenden keine
+Zugangsdaten, folgen keinen Weiterleitungen und verwenden keinen Internet-Proxy.
+Schema-URLs oder darin enthaltene Serveradressen werden nicht weiter abgefragt.
+Antworten sind auf 64 KiB begrenzt, OpenAPI-Schemas auf 1 MiB. Dennoch können
+die Prüfungen Zugriffs-/TLS-Fehlermeldungen in den Logs der Zielanwendungen erzeugen.
 Anwendungen mit besonderen Hostnamen oder Pfaden ggf. manuell benennen/verlinken.
 
 `/healthz` prueft nur, ob der HTTP-Prozess antwortet, und liefert keine

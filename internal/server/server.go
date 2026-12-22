@@ -27,7 +27,7 @@ func New(cat *catalog.Catalog) http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" && r.URL.Path != "/app.js" && r.URL.Path != "/style.css" && r.URL.Path != "/links.mjs" {
+		if r.URL.Path != "/" && r.URL.Path != "/app.js" && r.URL.Path != "/style.css" && r.URL.Path != "/links.mjs" && r.URL.Path != "/icon.svg" {
 			http.NotFound(w, r)
 			return
 		}

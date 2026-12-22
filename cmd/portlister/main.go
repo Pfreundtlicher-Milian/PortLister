@@ -52,7 +52,7 @@ func run() error {
 		return err
 	}
 	if runtime.GOOS != "linux" {
-		return errors.New("Diensterkennung benoetigt Linux; fuer Entwicklung go test ./... verwenden")
+		return errors.New("Diensterkennung benötigt Linux; für Entwicklung go test ./... verwenden")
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()

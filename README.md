@@ -274,6 +274,42 @@ Bei Proxy-Portwechsel sowohl `compose.yaml` als auch `docker_url` anpassen.
 Bei Dashboard-Portwechsel genuegt `listen`; der Healthcheck liest dieselbe
 Konfiguration.
 
+### Dashboard-Port ändern
+
+Ist beispielsweise Port `8080` schon belegt, lässt sich ein anderer freier
+Port direkt in der eigenen `config.json` einstellen. Auf dem Server im
+Projektverzeichnis:
+
+```sh
+nano config.json
+```
+
+Den Wert von `listen` beispielsweise auf `0.0.0.0:8090` ändern:
+
+```json
+"listen": "0.0.0.0:8090",
+```
+
+Nur diese Einstellung ändern, die übrige Konfiguration beibehalten. Anschließend
+speichern und den Dienst neu starten; ein Image-Neubau ist nicht erforderlich:
+
+```sh
+sudo docker compose restart portlister
+```
+
+Danach das Dashboard unter `http://DEIN-SERVER:8090` öffnen. Falls nötig, die
+Firewall für den neuen Port im vertrauenswürdigen LAN/VPN anpassen. `0.0.0.0`
+bindet an alle IPv4-Interfaces; für eingeschränkten Zugriff stattdessen eine
+passende lokale IP oder `127.0.0.1` verwenden.
+
+Da PortLister Host-Networking verwendet, ist keine zusätzliche Docker-
+Portfreigabe für das Dashboard nötig. Der Healthcheck übernimmt den Port aus
+derselben Konfiguration.
+
+**Keine `.env`-Unterstützung für diesen Wert:** Die Anwendung liest `listen`
+derzeit nicht aus Umgebungsvariablen und ersetzt keine `${PORT}`-Platzhalter
+in JSON. Eine `.env` allein ändert den Dashboard-Port deshalb nicht.
+
 ### APIs und Dokumentation
 
 Nach erfolgreicher HTTP-/HTTPS-Erkennung prüft PortLister bei einer erfolgreichen

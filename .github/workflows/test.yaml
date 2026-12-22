@@ -1,0 +1,42 @@
+name: Tests
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: go test -race ./...
+      - run: go vet ./...
+      - run: node --test internal/web/links.test.mjs
+      - name: Build and start Linux containers
+        run: |
+          docker compose build
+          jq '.refresh_seconds = 5 | .probe_timeout_ms = 300' config.example.json > config.json
+          docker compose config --quiet
+          docker compose up -d --wait --wait-timeout 60
+          docker run -d --name portlister-integration-web -p 0.0.0.0::80 nginx:stable-alpine
+      - name: Test real Linux listeners, Docker allowlist and automatic updates
+        env:
+          PORTLISTER_TEST_URL: http://127.0.0.1:8080
+          PORTLISTER_TEST_DOCKER_URL: http://127.0.0.1:23750
+        run: go test -tags integration -v -timeout 120s ./integration
+      - name: Container logs
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Cleanup test containers
+        if: always()
+        run: |
+          docker rm -f portlister-integration-web || true
+          docker compose down

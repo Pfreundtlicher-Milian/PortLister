@@ -1,0 +1,240 @@
+# PortLister
+
+Ein automatisch aktualisiertes Dienstverzeichnis fuer deinen Linux-Server.
+PortLister zeigt netzwerkgebundene TCP-Dienste und veroeffentlichte Docker-Ports
+kategorisiert an. Erkannte HTTP-/HTTPS-Oberflaechen lassen sich direkt oeffnen.
+Die Anwendung ist fuer ein vertrauenswuerdiges LAN oder VPN gedacht.
+**Diese erste Version hat bewusst keine Anmeldung.** Jeder, der den Dashboard-Port
+erreichen kann, kann auch die Dienstliste und die API lesen. Fuer andere Netze
+Zugriff per Firewall oder authentifizierendem Reverse Proxy begrenzen.
+
+## Funktionsweise
+
+- Linux-Listener aus dem Host-Netzwerk lesen, ohne fremde Rechner zu scannen.
+- Docker-Namen und veroeffentlichte TCP-Ports ueber einen eingeschraenkten Proxy ergaenzen.
+- HTTP/HTTPS lokal pruefen und, falls vorhanden, den Seitentitel anzeigen.
+- Neue, geaenderte und entfernte Dienste automatisch uebernehmen (standardmaessig alle 60 Sekunden).
+- Kategorien, Suche, eigene Namen/Links und ausgeblendete Ports.
+- IPv4 und IPv6; keine UDP-Erkennung.
+
+Ein offener Port verraet nicht sicher, welche Anwendung dahintersteht. PortLister
+zeigt deshalb Docker-Namen, Webtitel oder ehrlich einen unbekannten Dienst.
+Bekannte Portnummern liefern nur ausdruecklich markierte Protokollvermutungen.
+Nicht-Web-Dienste erhalten keinen erfundenen Browserlink.
+
+**Lokal erkannt ist nicht gleich von deinem Rechner erreichbar.** Firewall, VLAN,
+NAT, DNS, benoetigte virtuelle Hosts und Zertifikate koennen den Zugriff verhindern.
+PortLister oeffnet keine Firewall-Ports. Loopback-only und rein Docker-interne,
+nicht veroeffentlichte Dienste bleiben ausgeblendet. Linklokale IPv6-Adressen
+werden ebenfalls ausgelassen, da sie ohne Interface-Kontext keinen brauchbaren
+allgemeinen Weblink ergeben.
+
+## Voraussetzungen
+
+- Linux-Server mit Docker Engine und Docker Compose v2.
+- Zugriff auf `/var/run/docker.sock` fuer den separaten Proxy.
+- Freier Dashboard-Port `8080`, freier lokaler Proxy-Port `23750`.
+- Ein Browser, der den Server ueber seinen Namen oder seine IP erreicht.
+
+PortLister nutzt **Host-Networking**. Docker Desktop auf Windows/macOS ist nicht
+die Zielumgebung. Es werden weder `privileged`, Host-PID-Zugriff noch ein Mount
+des gesamten Host-Dateisystems benoetigt.
+
+## Schnellstart im LAN
+
+Die folgenden Befehle auf deinem Linux-Server im Projektverzeichnis ausfuehren:
+
+```sh
+cp config.example.json config.json
+docker compose up -d --build --wait
+```
+
+Anschliessend `http://DEIN-SERVER:8080` oeffnen. Es werden weder Zugangsdaten
+noch Cookies oder Sitzungen angelegt. Die lokale Konfiguration ist von Git und
+Docker-Build-Kontext ausgeschlossen.
+
+Die Beispielkonfiguration verwendet HTTP. Auch im LAN ist HTTPS sinnvoll,
+wenn Dienstnamen und Links nicht unverschluesselt uebertragen werden sollen.
+
+Das Dashboard bindet standardmaessig an alle IPv4-Interfaces. Firewall bzw.
+`listen` auf das gewuenschte LAN oder Loopback beschraenken.
+
+## Docker-Zugriff und Schutz
+
+Compose startet zwei Container aus demselben Image:
+
+1. **PortLister:** nicht-root (UID `10001`), Host-Netzwerk, kein Docker-Socket.
+2. **docker-proxy:** eigener Netzwerk-Namespace, Root nur fuer den Socket-Zugriff,
+   alle Linux-Capabilities entfernt, Host-Port ausschliesslich
+   `127.0.0.1:23750`.
+
+Der Proxy akzeptiert ausschliesslich `GET /containers/json` ohne Query und
+fragt intern fest `/containers/json?all=0` ab. Andere Pfade und Methoden,
+Containersteuerung, Dateizugriff und frei waehlbare Docker-Abfragen sind gesperrt.
+Caller-Header und Request-Bodies werden nicht an Docker weitergereicht.
+Der Browser bekommt nur die ausgewaehlten Dienstinformationen, keine rohe
+Docker-Antwort.
+
+**Wichtig:** `docker.sock:ro` begrenzt keine API-Methoden! Die Begrenzung erfolgt
+im separaten Proxy. Dieser besitzt weiterhin weitreichenden Zugriff auf den
+Docker-Daemon und muss vertrauenswuerdig bleiben. Lokale Prozesse koennen den
+Loopback-Proxy erreichen und damit Container-Metadaten lesen. Der Proxy darf
+nicht an LAN oder Internet veroeffentlicht werden. Eine aktuelle Docker Engine
+verwenden; Rootless Docker benoetigt einen angepassten Socket-Pfad und passende
+Dateirechte. Rootless-Netzwerke werden nicht als vollstaendig unterstuetzter
+Host-Networking-Ersatz zugesichert.
+
+Ohne Docker-Metadaten kann `docker_url` leer bleiben. Dann sowohl den
+Proxy-Dienst als auch `depends_on` bei PortLister aus Compose entfernen.
+Es fehlen dann insbesondere rein per Docker-NAT
+veroeffentlichte Ports, fuer die es keinen Host-Listener gibt.
+
+## Konfiguration
+
+PortLister liest JSON beim Start. JSON vermeidet eine zusaetzliche
+Konfigurationsbibliothek. Nach Aenderungen `docker compose restart portlister`
+ausfuehren. Die automatische Diensterkennung selbst benoetigt keinen Neustart.
+
+| Feld | Bedeutung |
+| --- | --- |
+| `listen` | Lokale IP mit Dashboard-Port, z. B. `0.0.0.0:8080`, `192.168.1.10:8080` oder `[::]:8080` |
+| `refresh_seconds` | Abstand der Erkennung, 5 bis 86400 Sekunden; keine ueberlappenden Laeufe |
+| `probe_timeout_ms` | Zeitlimit je HTTP-/HTTPS-Versuch, 100 bis 10000 ms |
+| `probe_concurrency` | Gleichzeitige Dienstpruefungen, 1 bis 64 |
+| `docker_url` | HTTP-Loopback-Adresse des eingeschraenkten Proxys oder leer |
+| `public_base_url` | Optionaler externer Ursprung, z. B. `https://server.example`; keine Unterpfade |
+| `exclude_ports` | Weitere vollstaendig ausgeblendete Ports |
+| `overrides` | Dienstbezogene Namen, Kategorien, Weblinks oder Ausblendungen |
+
+Beispiel fuer `overrides`:
+
+```json
+[
+  {"port": 3000, "name": "Monitoring", "category": "Administration"},
+  {"port": 8443, "url": "https://monitor.example/dashboard"},
+  {"port": 9000, "address": "192.168.1.10", "hidden": true}
+]
+```
+
+Ohne `address` betrifft ein Override alle Bindings dieses Ports. Mehrere passende
+Overrides werden in Listenreihenfolge angewandt; ein passendes `hidden: true`
+blendet den Dienst immer aus. Nur absolute HTTP-/HTTPS-URLs ohne Zugangsdaten
+sind erlaubt. Diese URLs dienen ausschliesslich als Browserlinks und werden
+nicht als serverseitige Scan-Ziele verwendet.
+
+Die Links verwenden standardmaessig den Hostnamen, ueber den du das Dashboard
+oeffnest, zusammen mit erkanntem Protokoll und Dienstport. Die Beispieldomain
+ist nicht fest eingebaut. `public_base_url` ersetzt den Ausgangsursprung fuer
+Links. Bei unterschiedlichen Tool-Domains oder Proxy-Pfaden dienstbezogene
+URLs verwenden.
+IPv6-Hosts werden korrekt geklammert.
+
+PortLister und der konfigurierte Proxy-Port werden standardmaessig ausgeblendet,
+auch wenn dort weitere Adress-Bindings existieren. Nicht veroeffentlichte
+Containerports werden nie aufgenommen. Bei Containern im Host-Netzwerk laesst
+sich der einzelne Port ohne Host-Prozessrechte nicht immer einem Container
+zuordnen. Mehrere Listener auf demselben Port, aber unterschiedlichen Adressen,
+bleiben als unterschiedliche Eintraege sichtbar.
+
+Bei Proxy-Portwechsel sowohl `compose.yaml` als auch `docker_url` anpassen.
+Bei Dashboard-Portwechsel genuegt `listen`; der Healthcheck liest dieselbe
+Konfiguration.
+
+## HTTPS und Reverse Proxy
+
+TLS wird am vorhandenen Reverse Proxy terminiert. PortLister selbst spricht
+HTTP im geschuetzten Backend-Netz. Fuer einen Reverse Proxy auf demselben Host
+beispielsweise:
+
+```json
+{
+  "listen": "127.0.0.1:8080",
+  "refresh_seconds": 60,
+  "probe_timeout_ms": 1500,
+  "probe_concurrency": 16,
+  "docker_url": "http://127.0.0.1:23750",
+  "public_base_url": "https://server.example",
+  "exclude_ports": [],
+  "overrides": []
+}
+```
+
+Nginx-Ausschnitt fuer einen bereits eingerichteten HTTPS-VHost:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+}
+```
+
+PortLister wertet `Forwarded` und `X-Forwarded-*` bewusst **nicht** aus, damit
+Clients keine vertrauenswuerdige Proxy-Herkunft vortaeuschen koennen. Stattdessen
+`public_base_url` explizit auf die HTTPS-Adresse setzen. Ein Proxy in einem
+eigenen Container kann `127.0.0.1` des Hosts nicht automatisch erreichen;
+dessen Host-Anbindung und Backend-Firewall muessen passend eingerichtet werden.
+
+Oeffentlicher Betrieb nur hinter einem authentifizierenden HTTPS-Reverse-Proxy
+und mit angemessenen Firewall-Regeln. Die Anwendung selbst hat keinen Login.
+HTTPS allein ist kein Zugriffsschutz. PortLister schuetzt auch nicht
+automatisch die verlinkten Tools. Interne Zertifikate muessen im Browser
+vertraut sein. Lokale HTTPS-Erkennung toleriert selbstsignierte Zertifikate,
+stellt aber **keine** Aussage ueber deren Vertrauenswuerdigkeit dar.
+
+## Betrieb
+
+```sh
+docker compose logs -f portlister
+docker compose ps
+docker compose down
+```
+
+Fehler der Linux- oder Docker-Erkennung werden sichtbar angezeigt. Die letzten
+betroffenen Eintraege bleiben als **veraltet** markiert erhalten; ein Fehler wird
+nicht als erfolgreiches leeres Verzeichnis dargestellt. Die Oberflaeche fragt
+alle fuenf Sekunden den aktuellen Snapshot ab. Ein Erkennungsdurchlauf kann bei
+vielen langsamen Ports laenger dauern als das eingestellte Intervall.
+
+Die API ist nur lesend. Der Docker-Proxy bleibt trotz entfallener Anmeldung
+eng eingeschraenkt und von externen Interfaces abgeschirmt.
+
+Die lokalen Protokollpruefungen sind begrenzte GET-Anfragen an `/` ohne
+Zugangsdaten, ohne Weiterleitung und ohne Internet-Proxy. Dennoch koennen sie
+Zugriffs-/TLS-Fehlermeldungen in den Logs der Zielanwendungen erzeugen.
+Anwendungen mit besonderen Hostnamen oder Pfaden ggf. manuell benennen/verlinken.
+
+`/healthz` prueft nur, ob der HTTP-Prozess antwortet, und liefert keine
+Dienstinformationen. Erkennungsfehler werden separat im Dashboard
+angezeigt. Bind-/Konfigurationsfehler verhindern den Start.
+
+## Entwicklung und Tests
+
+Go gemaess `go.mod`, optional Node.js fuer Linktests:
+
+```sh
+go test ./...
+go vet ./...
+node --test internal/web/links.test.mjs
+go build ./cmd/portlister
+```
+
+Fuer einen Linux-Build von einem anderen System `GOOS=linux CGO_ENABLED=0`
+setzen. Der echte Serverbetrieb bleibt Linux vorbehalten. Unit-Tests mit
+Linux-/Docker-Fixtures laufen auch unter Windows. Go-Race-Tests auf einem
+unterstuetzten Runner mit `go test -race ./...` ausfuehren.
+
+Die GitHub-Actions-Pipeline prueft zusaetzlich das Image und Compose auf einem
+Linux-Runner. Sie startet einen echten veroeffentlichten Docker-Webdienst und
+prueft die Proxy-Allowlist sowie das automatische Hinzufuegen und
+Entfernen eines echten Host-Webdienstes:
+
+```sh
+# Bei bereits laufendem Test-Compose und Container
+# "portlister-integration-web" mit veroeffentlichtem HTTP-Port:
+PORTLISTER_TEST_URL=http://127.0.0.1:8080 \
+PORTLISTER_TEST_DOCKER_URL=http://127.0.0.1:23750 \
+go test -tags integration -v -timeout 120s ./integration
+```
+
+Fuer diese Tests `refresh_seconds: 5` verwenden. Die Pipeline ist ein zusaetzlicher
+Linux-Nachweis, nicht durch Windows-Fixtures ersetzbar.

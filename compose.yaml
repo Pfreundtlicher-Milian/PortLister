@@ -1,0 +1,43 @@
+services:
+  portlister:
+    image: portlister:local
+    build: .
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    volumes:
+      - ./config.json:/etc/portlister/config.json:ro
+    depends_on:
+      docker-proxy:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "portlister", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  docker-proxy:
+    image: portlister:local
+    build: .
+    user: "0:0"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    command: ["docker-proxy"]
+    networks: [docker-api]
+    ports:
+      - "127.0.0.1:23750:2375"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD", "portlister", "healthcheck", "-url", "http://127.0.0.1:2375/containers/json"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+networks:
+  docker-api:
+    internal: true

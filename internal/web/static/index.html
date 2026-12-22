@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PortLister | Dienste</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">Port<span>Lister</span></a>
+    <span class="local-label">LAN / VPN</span>
+  </header>
+  <main>
+    <div class="eyebrow">DEIN SERVER. DEINE DIENSTE.</div>
+    <h1>Alles an einem Ort.</h1>
+    <p class="intro">Weboberflaechen und TCP-Dienste dieses Servers, automatisch erkannt und sortiert.</p>
+    <p class="notice">Ein erkannter Listener ist keine Garantie fuer die Erreichbarkeit von deinem Geraet. Firewall, DNS und Zertifikate koennen den Zugriff beeinflussen.</p>
+    <p class="notice">Diese Version hat keine Anmeldung. Zugriff nur im vertrauenswuerdigen LAN/VPN oder per Firewall bzw. Reverse Proxy beschraenken.</p>
+    <div class="toolbar">
+      <label class="search">Dienste durchsuchen<input id="search" type="search" placeholder="Name, Port oder Protokoll ..." autocomplete="off"></label>
+      <label>Kategorie<select id="category"><option value="">Alle Kategorien</option></select></label>
+    </div>
+    <div class="statusline"><span id="count">Dienste werden geladen ...</span><span id="updated"></span></div>
+    <p id="error" class="warning" role="alert" hidden></p>
+    <p id="empty" class="empty" hidden></p>
+    <div id="services" aria-live="polite"></div>
+  </main>
+  <footer>PortLister &middot; Nur der eigene Server &middot; Aktualisierung ohne Neuladen</footer>
+</body>
+</html>

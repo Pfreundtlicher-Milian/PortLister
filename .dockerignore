@@ -1,0 +1,6 @@
+.git
+.env
+config.json
+portlister
+portlister.exe
+coverage.out

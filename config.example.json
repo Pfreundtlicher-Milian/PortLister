@@ -1,0 +1,10 @@
+{
+  "listen": "0.0.0.0:8080",
+  "refresh_seconds": 60,
+  "probe_timeout_ms": 1500,
+  "probe_concurrency": 16,
+  "docker_url": "http://127.0.0.1:23750",
+  "public_base_url": "",
+  "exclude_ports": [],
+  "overrides": []
+}

@@ -125,3 +125,85 @@ func TestAPIDocumentationSharesOneTimeoutBudget(t *testing.T) {
 		t.Fatalf("API detection exceeded its budget: %+v redocVisits=%d", result, redocVisits.Load())
 	}
 }
+func TestAlternativeSchemasAndStandaloneDocumentation(t *testing.T) {
+	for _, path := range []string{"/swagger.json", "/v3/api-docs", "/api-docs", "/swagger", "/swagger-ui", "/swagger-ui/index.html", "/api/docs"} {
+		t.Run(path, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != path {
+					http.NotFound(w, r)
+					return
+				}
+				if strings.HasSuffix(path, ".json") || path == "/v3/api-docs" || path == "/api-docs" {
+					fmt.Fprint(w, apiSchema)
+				} else {
+					fmt.Fprint(w, `<html><title>Meine Schnittstelle</title><script>SwaggerUIBundle({url:"https://example.invalid/schema"})</script></html>`)
+				}
+			}))
+			defer server.Close()
+			result := probeTestServer(t, server, time.Second)
+			if !result.API || result.Kind != "api" || (result.SchemaPath != path && result.DocsPath != path) {
+				t.Fatalf("alternative path not recognized: %+v", result)
+			}
+			if result.SchemaPath == "" && result.DocsPath == "" {
+				t.Fatal("documentation-only API has no link")
+			}
+			if result.SchemaPath == "" && result.Title != "Meine Schnittstelle" {
+				t.Fatalf("documentation title lost: %+v", result)
+			}
+		})
+	}
+}
+
+func TestRootHintsAreNotConfirmedAPIs(t *testing.T) {
+	for _, test := range []struct {
+		name, contentType, body, server, kind, app string
+	}{
+		{"json", "application/json", `{"message":"ok"}`, "uvicorn", "api-hint", ""},
+		{"invalid-json", "application/json", `{"broken"`, "", "http", ""},
+		{"generic-server", "text/html", "<html>Tools</html>", "nginx", "webui", ""},
+		{"grafana", "text/html", "<html><title>Grafana</title></html>", "nginx", "webui", "Grafana"},
+		{"portainer", "text/html", `<html><div id="portainer-app"></div></html>`, "", "webui", "Portainer"},
+		{"jellyfin", "text/html", "<html><title>Home - Jellyfin</title></html>", "", "webui", "Jellyfin"},
+		{"unrelated-title", "text/html", "<html><title>Grafana alternatives</title></html>", "", "webui", ""},
+		{"json-doc-marker", "application/json", `{"error":"SwaggerUIBundle("}`, "", "api-hint", ""},
+		{"json-html", "application/json", `{"error":"<script>SwaggerUIBundle({})</script>"}`, "", "api-hint", ""},
+		{"quoted-doc-marker", "text/html", "<html><p>SwaggerUIBundle({})</p></html>", "", "webui", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/" {
+					http.NotFound(w, r)
+					return
+				}
+				w.Header().Set("Content-Type", test.contentType)
+				w.Header().Set("Server", test.server)
+				fmt.Fprint(w, test.body)
+			}))
+			defer server.Close()
+			result := probeTestServer(t, server, time.Second)
+			if result.API || result.Kind != test.kind || result.Application != test.app || result.Evidence == "" {
+				t.Fatalf("incorrect root inference: %+v", result)
+			}
+		})
+	}
+}
+
+func TestGraphQLUsesOnlyUnparameterizedGETAndRemainsAHint(t *testing.T) {
+	var visits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.RawQuery != "" {
+			t.Errorf("unexpected probe: %s %s", r.Method, r.URL)
+		}
+		if r.URL.Path == "/graphql" {
+			visits.Add(1)
+			fmt.Fprint(w, `<html><script>GraphQLPlayground.init({})</script></html>`)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+	result := probeTestServer(t, server, time.Second)
+	if result.API || result.Kind != "api-hint" || result.DocsPath != "/graphql" || visits.Load() != 1 {
+		t.Fatalf("GraphQL incorrectly classified: %+v", result)
+	}
+}

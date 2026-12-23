@@ -9,7 +9,8 @@ Der Betrieb erfolgt mit Docker Engine und Compose im LAN/VPN.
 - Die erste Version hat auf Nutzerwunsch keinen Login, keine Cookies und keine
   Sitzungen. Keine Anmeldung ohne neue Anforderung einfuehren.
 - Dashboard und Dienst-API sind fuer jeden erreichbar, der den Dashboard-Port
-  erreichen kann. Hinweise auf Firewall-/Reverse-Proxy-Schutz beibehalten.
+  erreichen kann. Firewall-/Reverse-Proxy-Schutz in der README dokumentieren;
+  auf Nutzerwunsch keine dauerhaften Schutz-/Lokalitätshinweise in der UI.
 - Nur den eigenen Server untersuchen, keine fremden Rechner oder Subnetze.
 - Nur TCP; UDP, Containersteuerung und Benutzerverwaltung sind nicht im Umfang.
 - Ein Listener beweist keine Erreichbarkeit vom Client. Docker-Namen,
@@ -54,9 +55,17 @@ Der Betrieb erfolgt mit Docker Engine und Compose im LAN/VPN.
   Konkrete unterschiedliche IP-Adressen bleiben getrennt sichtbar.
 - Protokollprüfungen bleiben lokal, zeitlich und in Größe/Parallelität begrenzt.
   Keine Redirects verfolgen oder URL-Overrides als Scan-Ziele verwenden.
-  API-Erkennung nutzt nur feste lokale Pfade: `/openapi.json`, danach bei
-  bestätigtem Schema `/docs` und `/redoc`. Schema-/Dokumentations-URLs aus
-  Antworten nicht als weitere Scan-Ziele übernehmen.
+  API-Erkennung nutzt nur feste lokale JSON-Pfade: `/openapi.json`,
+  `/swagger.json`, `/v3/api-docs`, `/api-docs`; Dokumentation an `/docs`,
+  `/redoc`, `/swagger`, `/swagger-ui`, `/swagger-ui/index.html`, `/api/docs`.
+  `/graphql` nur per GET ohne Query/Introspection prüfen. Alle Zusatzpfade
+  teilen ein Zeitbudget; keine YAML-Erkennung oder dynamischen Folgeziele.
+  JSON, Server-Header, Docker-Metadaten und Produktsignaturen bleiben Hinweise,
+  kein sicherer API-/Anwendungsnachweis. API-Abzeichen nur bei strukturiertem
+  Schema oder eindeutigen Swagger-/ReDoc-Merkmalen.
+- Docker-Image und nur ausgewählte Labels als begrenzte Hinweise übernehmen;
+  keine beliebigen Labels exportieren. Namen-/URL-/Kategorie-Overrides bleiben
+  vorrangig. Ein Image bestätigt nicht die Anwendung jedes veröffentlichten Ports.
 - Fehler sichtbar anzeigen und protokollieren. Bei Discovery-Fehlern letzte
   betroffene Daten als veraltet erhalten, nicht als erfolgreichen leeren Katalog
   ausgeben. Erfolgreich erkannte Entfernungen muessen aus der Liste verschwinden.
@@ -71,6 +80,9 @@ Der Betrieb erfolgt mit Docker Engine und Compose im LAN/VPN.
 - Deutsche Oberflächen- und Dokumentationstexte mit Umlauten schreiben.
   Die Oberfläche verwendet das eigene PortLister-Branding mit Server-Symbol,
   Blau-/Schiefertönen und ohne externe Laufzeit-Assets oder Fremdmarken.
+- Das Burger-Menü ist auf allen Bildschirmgrößen zunächst geschlossen und
+  enthält Suche, Kategorien und Port-Navigation. Fehler-/Veraltet-Zustände
+  trotz kompakter Darstellung erhalten; Fokus und Filter beim Polling bewahren.
 - Bei Konfigurations-/Verhaltensaenderungen Beispielkonfiguration, direkte
   Aufrufer, Tests und README konsistent halten.
 - Lokale Konfiguration oder vertrauliche Server-/Docker-Daten nicht einchecken.

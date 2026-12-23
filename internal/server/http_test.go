@@ -41,9 +41,6 @@ func TestDashboardAndAPIWithoutLogin(t *testing.T) {
 				t.Fatalf("unexpected API: %+v", snapshot)
 			}
 		}
-		if path == "/" && !strings.Contains(w.Body.String(), "keine Anmeldung") {
-			t.Fatal("missing LAN-only notice")
-		}
 		if strings.HasSuffix(path, ".mjs") && !strings.Contains(w.Header().Get("Content-Type"), "javascript") {
 			t.Fatal("module has invalid content type")
 		}

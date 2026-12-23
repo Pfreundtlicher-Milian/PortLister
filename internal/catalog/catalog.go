@@ -127,9 +127,11 @@ func (c *Catalog) Refresh(ctx context.Context) {
 					old := previous[s.Key()]
 					result.Scheme, result.Title = old.Scheme, old.Title
 					result.API, result.DocsPath, result.SchemaPath = old.API, old.DocsPath, old.SchemaPath
+					result.Kind, result.Application, result.Evidence = old.Kind, old.Application, old.Evidence
 				}
 				s.Scheme, s.Title = result.Scheme, result.Title
 				s.API, s.DocsPath, s.SchemaPath = result.API, result.DocsPath, result.SchemaPath
+				s.Kind, s.Application, s.Evidence = result.Kind, result.Application, result.Evidence
 				s.Category = "Unbekannt"
 				if s.Name != "" {
 					s.Category = "Weitere TCP-Dienste"
@@ -142,15 +144,33 @@ func (c *Catalog) Refresh(ctx context.Context) {
 					s.Name = result.Title
 				}
 				if s.Name == "" {
+					s.Name = s.DockerHint
+				}
+				if s.Name == "" && s.Application != "" {
+					s.Name = s.Application + " (vermutet)"
+				}
+				if s.Name == "" && s.Image != "" {
+					s.Name = s.Image + " (Image-Hinweis)"
+				}
+				if s.Name == "" {
 					s.Name = "Unbekannter Dienst"
 				}
 				if result.Scheme != "" {
 					s.Category = "Weboberflächen"
 					s.Protocol = strings.ToUpper(result.Scheme)
+					if result.Kind == "http" {
+						s.Category = "HTTP-Dienste"
+					}
+					if result.Kind == "api-hint" {
+						s.Category = "API-Hinweise"
+					}
 				}
 				if result.API {
 					s.Category = "APIs"
-					s.Protocol = strings.ToUpper(result.Scheme) + " / OpenAPI"
+					s.Protocol = strings.ToUpper(result.Scheme) + " / API"
+					if result.SchemaPath != "" {
+						s.Protocol = strings.ToUpper(result.Scheme) + " / OpenAPI"
+					}
 				}
 				for _, override := range c.config.Overrides {
 					if !matches(override, *s) {

@@ -20,6 +20,7 @@ Zugriff per Firewall oder authentifizierendem Reverse Proxy begrenzen.
 - Zusammengehörige IPv4-/IPv6-Wildcard-Bindungen auf einer Karte anzeigen.
 - Neue, geaenderte und entfernte Dienste automatisch uebernehmen (standardmaessig alle 60 Sekunden).
 - Kategorien, Suche, eigene Namen/Links und ausgeblendete Ports.
+- Kompakte Karten und ein zunächst geschlossenes Burger-Menü mit Port-Navigation.
 - IPv4 und IPv6; keine UDP-Erkennung.
 
 Ein offener Port verraet nicht sicher, welche Anwendung dahintersteht. PortLister
@@ -313,16 +314,38 @@ in JSON. Eine `.env` allein ändert den Dashboard-Port deshalb nicht.
 ### APIs und Dokumentation
 
 Nach erfolgreicher HTTP-/HTTPS-Erkennung prüft PortLister bei einer erfolgreichen
-Startseite oder HTTP `404` zusätzlich den festen lokalen Pfad `/openapi.json`.
+Startseite oder HTTP `404` nacheinander die festen lokalen JSON-Schemapfade
+`/openapi.json`, `/swagger.json`, `/v3/api-docs` und `/api-docs`.
 Eine passende OpenAPI-3-/Swagger-2-Deklaration mit Titel und `paths` kennzeichnet
 den Dienst als **API**, verwendet den Schematitel und ordnet ihn unter **APIs**
-ein. Anschließend werden `/docs` und `/redoc` auf Swagger UI bzw. ReDoc geprüft.
-Der Link führt zur erkannten Dokumentation, ansonsten zum OpenAPI-Schema.
+ein. Zusätzlich werden `/docs`, `/redoc`, `/swagger`, `/swagger-ui`,
+`/swagger-ui/index.html` und `/api/docs` auf Swagger UI bzw. ReDoc geprüft.
+Eindeutige Dokumentationsmerkmale können eine API auch ohne erreichbares Schema
+kennzeichnen; sie beweisen keine funktionierende oder zugängliche API.
+Der Link führt zur erkannten Dokumentation, ansonsten zum bestätigten Schema.
+Dokumentation auf der Startseite wird ebenfalls berücksichtigt.
 
-Das ist eine begrenzte Erkennung, keine Garantie für jede API: andere Schemapfade,
-geschützte Dokumentationen oder individuelle Oberflächen werden nicht
-automatisch erkannt. Solche Dienste lassen sich über `overrides` benennen und
-verlinken, beispielsweise:
+`/graphql` wird nur mit einem GET ohne Query oder Introspection geprüft.
+GraphiQL-/GraphQL-Playground-Merkmale ergeben lediglich einen **API-Hinweis**.
+Auch gültiges JSON mit passendem Content-Type auf der Startseite ergibt nur
+einen Hinweis, kein API-Abzeichen. Generische HTTP-Antworten erscheinen unter
+**HTTP-Dienste**, HTML-Seiten unter **Weboberflächen**.
+
+Titel-/Inhaltsmerkmale können Grafana, Portainer oder Jellyfin vermuten lassen;
+der Erkennungsgrund steht in den Kartendetails. `Server`-Header wie nginx oder
+Apache sind kein Nachweis der dahinterliegenden Anwendung. Aus Docker werden
+Image und ausgewählte Bezeichnungen (`org.opencontainers.image.title`,
+`com.docker.compose.service`) als Hinweise genutzt, keine beliebigen Labels.
+Docker-Namen bleiben vorrangig; ohne Namen/Titel helfen diese Hinweise bei
+der Benennung. Ein Image beweist nicht, welche Anwendung jeden einzelnen
+veröffentlichten Port bedient, und bestätigt insbesondere keine API.
+
+Alle zusätzlichen Pfade teilen sich ein Zeitbudget von `probe_timeout_ms`.
+Ist es ausgeschöpft, entfallen spätere Prüfungen. Nicht passende oder
+unerreichbare optionale Pfade sind kein globaler Discovery-Fehler.
+YAML-Schemata werden ohne zusätzliche Abhängigkeit bewusst nicht ausgewertet.
+Die Erkennung bleibt begrenzt: andere Pfade, geschützte Dokumentationen oder
+individuelle Oberflächen lassen sich über `overrides` benennen und verlinken:
 
 ```json
 {"port": 1900, "name": "Meine API", "category": "APIs", "url": "http://DEIN-SERVER:1900/docs"}
@@ -330,8 +353,30 @@ verlinken, beispielsweise:
 
 Den Servernamen im manuellen Link ersetzen. Ein solcher Override legt Name,
 Kategorie und Link fest; das API-Abzeichen setzt weiterhin eine erkannte
-OpenAPI-Deklaration voraus. Eigene Kategorien und URLs haben Vorrang vor den
+OpenAPI-Deklaration oder eindeutige Swagger-/ReDoc-Dokumentation voraus.
+Eigene Kategorien und URLs haben Vorrang vor den
 automatischen Vorschlägen.
+
+### Ports schnell finden
+
+Die Hauptansicht zeigt kompakte, nach Port sortierte Karten und eine Schnellsuche.
+**Ports & Filter** öffnet auf Desktop und Smartphone ein zunächst geschlossenes
+Menü mit eigener Suche, Kategorien samt Anzahl und numerisch sortierter Port-Liste.
+Ein Klick auf einen Eintrag schließt das Menü und führt zur zugehörigen Karte.
+Unterschiedliche konkrete Bindungen auf demselben Port bleiben unterscheidbar.
+Escape, die Schließen-Schaltfläche oder ein Klick außerhalb schließen das Menü;
+es ist auch per Tastatur bedienbar.
+
+Suche und Kategorie bleiben bei der automatischen Aktualisierung erhalten,
+solange die gewählte Kategorie existiert. **Filter zurücksetzen** stellt alle
+Dienste wieder her. Technische Bindungen, Erkennungsgründe und Docker-Hinweise
+stehen in aufklappbaren **Details**. Bestätigte APIs und bloße API-Hinweise haben
+unterschiedliche Kennzeichnungen.
+
+Dauerhafte LAN-/Lokalitäts- und Sicherheitshinweise werden nicht mehr in der
+Oberfläche angezeigt. Das ändert nichts an den oben beschriebenen
+Zugriffsgrenzen: Es gibt weiterhin keine Anmeldung. Fehler und veraltete
+Daten bleiben ausdrücklich sichtbar.
 
 ## HTTPS und Reverse Proxy
 
@@ -392,7 +437,8 @@ Die API ist nur lesend. Der Docker-Proxy bleibt trotz entfallener Anmeldung
 eng eingeschraenkt und von externen Interfaces abgeschirmt.
 
 Die lokalen Protokollprüfungen sind begrenzte GET-Anfragen an `/` sowie zur
-API-Erkennung an `/openapi.json`, `/docs` und `/redoc`. Sie verwenden keine
+API-Erkennung an den oben vollständig aufgeführten festen Schema-/Dokupfaden.
+Sie verwenden keine
 Zugangsdaten, folgen keinen Weiterleitungen und verwenden keinen Internet-Proxy.
 Schema-URLs oder darin enthaltene Serveradressen werden nicht weiter abgefragt.
 Antworten sind auf 64 KiB begrenzt, OpenAPI-Schemas auf 1 MiB. Dennoch können

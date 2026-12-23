@@ -15,8 +15,9 @@ export function serviceURL(service, base) {
   target.username = "";
   target.password = "";
   target.port = String(service.port);
-  const path = service.api ? service.docs_path || service.schema_path || "/" : "/";
-  if (!["/", "/docs", "/redoc", "/openapi.json"].includes(path)) {
+  const path = service.docs_path || (service.api ? service.schema_path : "") || "/";
+  if (!["/", "/docs", "/redoc", "/openapi.json", "/swagger.json", "/v3/api-docs", "/api-docs",
+    "/swagger", "/swagger-ui", "/swagger-ui/index.html", "/api/docs", "/graphql"].includes(path)) {
     throw new Error("Unzulässiger Dokumentationspfad");
   }
   target.pathname = path;
@@ -32,6 +33,7 @@ export function groupServices(services) {
     const key = JSON.stringify([
       binding, service.port, service.scheme, service.name, service.title, service.category,
       service.url, service.api, service.docs_path, service.schema_path,
+      service.kind, service.application, service.evidence, service.image, service.docker_hint,
     ]);
     const existing = groups.get(key);
     if (!existing) {
@@ -44,4 +46,20 @@ export function groupServices(services) {
     if (new Date(service.observed_at) < new Date(existing.observed_at)) existing.observed_at = service.observed_at;
   }
   return [...groups.values()];
+}
+
+export function serviceID(service) {
+  return `service-${encodeURIComponent(JSON.stringify([service.port, [...service.addresses].sort()]))}`;
+}
+
+export function sortedServices(services) {
+  return [...services].sort((a, b) => a.port - b.port ||
+    a.addresses.join(",").localeCompare(b.addresses.join(",")) || a.name.localeCompare(b.name, "de"));
+}
+
+export function filterServices(services, search, category) {
+  const query = search.trim().toLocaleLowerCase("de");
+  return services.filter((s) => (!category || s.category === category) &&
+    [s.name, s.port, s.protocol, s.title, s.addresses.join(" "), s.source, s.application, s.image, s.docker_hint]
+      .join(" ").toLocaleLowerCase("de").includes(query));
 }

@@ -127,6 +127,7 @@ func TestAPIClassificationOverridesAndStaleDocumentation(t *testing.T) {
 		Listen: "0.0.0.0:8080", ProbeConcurrency: 1,
 		Overrides: []config.Override{{Port: 1900, Name: "Gerätedaten", URL: "https://api.example/docs"}},
 	}
+
 	failed := false
 	cat := New(c, func(context.Context) []model.Result {
 		if failed {
@@ -150,5 +151,37 @@ func TestAPIClassificationOverridesAndStaleDocumentation(t *testing.T) {
 	service = cat.Snapshot().Services[0]
 	if !service.Stale || !service.API || service.Category != "APIs" || service.DocsPath != "/docs" {
 		t.Fatalf("stale API metadata lost: %+v", service)
+	}
+}
+
+func TestHintsPreserveDockerNamesAndDoNotConfirmAPIs(t *testing.T) {
+	c := config.Config{Listen: "0.0.0.0:8080", ProbeConcurrency: 1}
+	failed := false
+	cat := New(c, func(context.Context) []model.Result {
+		if failed {
+			return []model.Result{{Source: "docker", Err: errors.New("unavailable")}}
+		}
+		return []model.Result{{Source: "docker", Services: []model.Service{
+			{Address: "0.0.0.0", Port: 3000, Name: "mein-container", Source: "docker", Image: "grafana/grafana", DockerHint: "Monitoring"},
+			{Address: "0.0.0.0", Port: 3001, Source: "docker", Image: "grafana/grafana", DockerHint: "Metrics"},
+		}}}
+	}, func(_ context.Context, _ string, port int, _ time.Duration) discovery.ProbeResult {
+		if failed || port == 3001 {
+			return discovery.ProbeResult{}
+		}
+		return discovery.ProbeResult{Scheme: "http", Kind: "api-hint", Evidence: "JSON-Antwort", Application: "Grafana"}
+	})
+	cat.Refresh(context.Background())
+	services := cat.Snapshot().Services
+	if services[0].Name != "mein-container" || services[0].API || services[0].Category != "API-Hinweise" ||
+		services[1].Name != "Metrics" || services[1].API || services[1].Application != "" || services[1].Scheme != "" {
+		t.Fatalf("hints incorrectly promoted: %+v", services)
+	}
+	failed = true
+	cat.Refresh(context.Background())
+	service := cat.Snapshot().Services[0]
+	if !service.Stale || service.Kind != "api-hint" || service.Evidence != "JSON-Antwort" ||
+		service.Image != "grafana/grafana" || service.Application != "Grafana" {
+		t.Fatalf("stale hints lost: %+v", service)
 	}
 }

@@ -51,7 +51,7 @@ func TestParseTCP(t *testing.T) {
 func TestDockerPublishedPorts(t *testing.T) {
 	var requested atomic.Value
 	var body atomic.Value
-	body.Store(`[{"Names":["/grafana"],"Ports":[
+	body.Store(`[{"Names":["/grafana"],"Image":"grafana/grafana:latest","Labels":{"org.opencontainers.image.title":"Grafana\n Dashboard","private.secret":"not-for-browser"},"Ports":[
 		{"IP":"0.0.0.0","PublicPort":3000,"Type":"tcp"},
 		{"IP":"::","PublicPort":3000,"Type":"tcp"},
 		{"IP":"127.0.0.1","PublicPort":4000,"Type":"tcp"},
@@ -66,6 +66,11 @@ func TestDockerPublishedPorts(t *testing.T) {
 	result := Docker(context.Background(), server.URL)
 	if result.Err != nil || len(result.Services) != 2 || result.Services[0].Name != "grafana" || requested.Load() != "/containers/json" {
 		t.Fatalf("result=%+v requested=%s", result, requested.Load())
+	}
+	for _, service := range result.Services {
+		if service.Image != "grafana/grafana:latest" || service.DockerHint != "Grafana Dashboard" || service.API || service.Application != "" {
+			t.Fatalf("Docker metadata mistaken for port identification: %+v", service)
+		}
 	}
 	for _, invalid := range []string{"null", `{"wrong":"shape"}`, "[] trailing"} {
 		body.Store(invalid)

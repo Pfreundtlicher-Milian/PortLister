@@ -18,16 +18,21 @@ import (
 )
 
 type ProbeResult struct {
-	Scheme     string
-	Title      string
-	API        bool
-	DocsPath   string
-	SchemaPath string
+	Scheme      string
+	Title       string
+	API         bool
+	DocsPath    string
+	SchemaPath  string
+	Kind        string
+	Application string
+	Evidence    string
 }
 
 type probePage struct {
-	StatusCode int
-	Body       []byte
+	StatusCode  int
+	Body        []byte
+	ContentType string
+	Server      string
 }
 
 func fetchPage(ctx context.Context, client *http.Client, target string, limit int64) (probePage, error) {
@@ -46,7 +51,10 @@ func fetchPage(ctx context.Context, client *http.Client, target string, limit in
 		body = body[:limit]
 		err = errors.New("Antwort überschreitet das Größenlimit")
 	}
-	return probePage{StatusCode: resp.StatusCode, Body: body}, err
+	return probePage{
+		StatusCode: resp.StatusCode, Body: body,
+		ContentType: resp.Header.Get("Content-Type"), Server: resp.Header.Get("Server"),
+	}, err
 }
 
 func Probe(ctx context.Context, address string, port int, timeout time.Duration) ProbeResult {
@@ -81,6 +89,7 @@ func Probe(ctx context.Context, address string, port int, timeout time.Duration)
 		}
 		// Response headers still identify HTTP when its body is incomplete or truncated.
 		result := ProbeResult{Scheme: scheme, Title: ReadTitle(strings.NewReader(string(page.Body)))}
+		classifyPage(page, &result)
 		if (page.StatusCode >= 200 && page.StatusCode < 300) || page.StatusCode == http.StatusNotFound {
 			apiCtx, cancel := context.WithTimeout(ctx, timeout)
 			detectAPI(apiCtx, client, base, &result)
@@ -92,10 +101,53 @@ func Probe(ctx context.Context, address string, port int, timeout time.Duration)
 }
 
 func detectAPI(ctx context.Context, client *http.Client, base string, result *ProbeResult) {
-	page, err := fetchPage(ctx, client, base+"/openapi.json", 1<<20)
-	if err != nil || page.StatusCode != http.StatusOK {
+	for _, path := range []string{"/openapi.json", "/swagger.json", "/v3/api-docs", "/api-docs"} {
+		if ctx.Err() != nil {
+			return
+		}
+		page, err := fetchPage(ctx, client, base+path, 1<<20)
+		if err != nil || page.StatusCode != http.StatusOK {
+			continue
+		}
+		if title := schemaTitle(page.Body); title != "" {
+			result.API, result.Kind = true, "api"
+			result.SchemaPath, result.Title = path, title
+			result.Evidence = "OpenAPI-Schema: " + path
+			break
+		}
+	}
+	for _, path := range []string{"/docs", "/redoc", "/swagger", "/swagger-ui", "/swagger-ui/index.html", "/api/docs", "/graphql"} {
+		if ctx.Err() != nil {
+			return
+		}
+		page, err := fetchPage(ctx, client, base+path, 64<<10)
+		if err != nil || page.StatusCode != http.StatusOK {
+			continue
+		}
+		marker := documentationKind(page.Body)
+		if marker == "" {
+			continue
+		}
+		if marker == "GraphQL-Oberfläche" && !result.API {
+			result.Kind = "api-hint"
+			result.DocsPath = path
+			result.Evidence = marker + ": " + path + " (Hinweis)"
+		} else if marker != "GraphQL-Oberfläche" {
+			result.API, result.Kind, result.DocsPath = true, "api", path
+			if result.SchemaPath == "" {
+				result.Evidence = marker + ": " + path
+				if title := ReadTitle(strings.NewReader(string(page.Body))); title != "" {
+					result.Title = title
+				}
+			}
+		} else {
+			continue
+		}
 		return
 	}
+}
+
+func schemaTitle(body []byte) string {
 	var schema struct {
 		OpenAPI string                     `json:"openapi"`
 		Swagger string                     `json:"swagger"`
@@ -104,20 +156,87 @@ func detectAPI(ctx context.Context, client *http.Client, base string, result *Pr
 			Title string `json:"title"`
 		} `json:"info"`
 	}
-	if err := json.Unmarshal(page.Body, &schema); err != nil || schema.Paths == nil ||
+	if err := json.Unmarshal(body, &schema); err != nil || schema.Paths == nil ||
 		(!strings.HasPrefix(schema.OpenAPI, "3.") && schema.Swagger != "2.0") || cleanTitle(schema.Info.Title) == "" {
-		return
+		return ""
 	}
-	result.API, result.SchemaPath, result.Title = true, "/openapi.json", cleanTitle(schema.Info.Title)
-	for _, path := range []string{"/docs", "/redoc"} {
-		page, err := fetchPage(ctx, client, base+path, 64<<10)
-		if err != nil || page.StatusCode != http.StatusOK {
-			continue
+	return cleanTitle(schema.Info.Title)
+}
+
+func documentationKind(body []byte) string {
+	if json.Valid(body) {
+		return ""
+	}
+	tokenizer := html.NewTokenizer(strings.NewReader(string(body)))
+	inScript := false
+	for {
+		switch tokenizer.Next() {
+		case html.ErrorToken:
+			return ""
+		case html.StartTagToken:
+			tag, _ := tokenizer.TagName()
+			if strings.EqualFold(string(tag), "redoc") {
+				return "ReDoc"
+			}
+			inScript = strings.EqualFold(string(tag), "script")
+		case html.EndTagToken:
+			inScript = false
+		case html.TextToken:
+			if !inScript {
+				continue
+			}
+			script := strings.ToLower(strings.Join(strings.Fields(string(tokenizer.Text())), ""))
+			if strings.Contains(script, "swaggeruibundle(") {
+				return "Swagger UI"
+			}
+			if strings.Contains(script, "redoc.init(") {
+				return "ReDoc"
+			}
+			if strings.Contains(script, "graphiql.createfetcher(") || strings.Contains(script, "graphqlplayground.init(") {
+				return "GraphQL-Oberfläche"
+			}
 		}
-		body := strings.ToLower(string(page.Body))
-		if strings.Contains(body, "swaggeruibundle") || strings.Contains(body, "<redoc") || strings.Contains(body, "redoc.init(") {
-			result.DocsPath = path
-			return
+	}
+}
+
+func classifyPage(page probePage, result *ProbeResult) {
+	body := strings.ToLower(string(page.Body))
+	contentType := strings.ToLower(strings.TrimSpace(strings.Split(page.ContentType, ";")[0]))
+	result.Kind, result.Evidence = "http", "HTTP-Antwort"
+	if (contentType == "application/json" || strings.HasSuffix(contentType, "+json")) && json.Valid(page.Body) {
+		result.Kind, result.Evidence = "api-hint", "JSON-Antwort (API-Hinweis, kein Schema bestätigt)"
+	} else if page.StatusCode != http.StatusNotFound &&
+		(contentType == "text/html" || strings.Contains(body, "<html") || result.Title != "") {
+		result.Kind, result.Evidence = "webui", "HTML-Oberfläche"
+	}
+	title := strings.ToLower(result.Title)
+	for _, app := range []struct {
+		name, title, marker string
+	}{
+		{"Grafana", "grafana", "grafanabootdata"},
+		{"Portainer", "portainer", "portainer-app"},
+		{"Jellyfin", "jellyfin", "jellyfin-apiclient"},
+	} {
+		if title == app.title || strings.HasPrefix(title, app.title+" |") ||
+			strings.HasSuffix(title, " - "+app.title) || strings.Contains(body, app.marker) {
+			result.Application = app.name
+			result.Evidence += "; " + app.name + " anhand Titel/Inhalt vermutet"
+			break
+		}
+	}
+	if marker := documentationKind(page.Body); marker != "" && page.StatusCode >= 200 && page.StatusCode < 300 {
+		result.DocsPath = "/"
+		result.Evidence = marker + ": /"
+		if marker == "GraphQL-Oberfläche" {
+			result.Kind = "api-hint"
+		} else {
+			result.API, result.Kind = true, "api"
+		}
+	}
+	for _, server := range []string{"nginx", "apache", "uvicorn", "gunicorn"} {
+		if strings.HasPrefix(strings.ToLower(page.Server), server) {
+			result.Evidence += "; Server-Header: " + server + " (kein Anwendungsnachweis)"
+			break
 		}
 	}
 }

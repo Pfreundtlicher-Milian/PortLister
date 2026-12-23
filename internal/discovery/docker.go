@@ -14,8 +14,10 @@ import (
 )
 
 type container struct {
-	Names []string `json:"Names"`
-	Ports []struct {
+	Names  []string          `json:"Names"`
+	Image  string            `json:"Image"`
+	Labels map[string]string `json:"Labels"`
+	Ports  []struct {
 		IP         string `json:"IP"`
 		PublicPort int    `json:"PublicPort"`
 		Type       string `json:"Type"`
@@ -59,7 +61,11 @@ func Docker(ctx context.Context, baseURL string) model.Result {
 	for _, c := range containers {
 		name := ""
 		if len(c.Names) > 0 {
-			name = strings.TrimPrefix(c.Names[0], "/")
+			name = cleanTitle(strings.TrimPrefix(c.Names[0], "/"))
+		}
+		hint := cleanTitle(c.Labels["org.opencontainers.image.title"])
+		if hint == "" {
+			hint = cleanTitle(c.Labels["com.docker.compose.service"])
 		}
 		for _, p := range c.Ports {
 			if p.Type != "tcp" || p.PublicPort < 1 || p.PublicPort > 65535 {
@@ -74,6 +80,7 @@ func Docker(ctx context.Context, baseURL string) model.Result {
 			}
 			result.Services = append(result.Services, model.Service{
 				Address: ip.String(), Port: p.PublicPort, Name: name, Source: "docker",
+				Image: cleanTitle(c.Image), DockerHint: hint,
 			})
 		}
 	}

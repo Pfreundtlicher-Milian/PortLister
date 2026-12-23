@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupServices, serviceURL } from "./static/links.mjs";
+import { filterServices, groupServices, serviceID, serviceURL, sortedServices } from "./static/links.mjs";
 
 test("Links nutzen dynamische Hostnamen und das erkannte Schema", () => {
   assert.equal(serviceURL({ scheme: "http", port: 3000 }, "https://server.lan:8080/"), "http://server.lan:3000/");
@@ -48,8 +48,36 @@ test("Verschiedene Dienste, Ziel-URLs und konkrete Interfaces bleiben getrennt",
     [{ address: "0.0.0.0" }, { address: "::", name: "Anderes Tool" }],
     [{ address: "0.0.0.0" }, { address: "::", scheme: "https" }],
     [{ address: "0.0.0.0" }, { address: "::", url: "https://other.example" }],
+    [{ address: "0.0.0.0" }, { address: "::", kind: "api-hint" }],
+    [{ address: "0.0.0.0" }, { address: "::", application: "Grafana" }],
+    [{ address: "0.0.0.0" }, { address: "::", image: "grafana/grafana" }],
     [{ address: "192.168.1.10" }, { address: "192.168.1.11" }],
   ]) {
     assert.equal(groupServices(pair.map((fields) => ({ ...shared, ...fields }))).length, 2);
   }
+});
+
+test("Zusätzliche bestätigte Pfade und GraphQL-Hinweise erhalten sichere Links", () => {
+  for (const path of ["/swagger.json", "/v3/api-docs", "/api-docs", "/swagger",
+    "/swagger-ui", "/swagger-ui/index.html", "/api/docs"]) {
+    assert.equal(serviceURL({ scheme: "http", port: 9000, api: true, docs_path: path }, "https://host/"), `http://host:9000${path}`);
+  }
+  assert.equal(serviceURL({ scheme: "http", port: 9000, kind: "api-hint", docs_path: "/graphql" }, "http://host/"), "http://host:9000/graphql");
+  assert.equal(serviceURL({ scheme: "http", port: 9000, kind: "api-hint" }, "http://host/"), "http://host:9000/");
+  assert.throws(() => serviceURL({ scheme: "http", port: 9000, docs_path: "/unknown" }, "http://host/"));
+});
+
+test("Port-Navigation sortiert numerisch, filtert Hinweise und behält eindeutige IDs", () => {
+  const services = [
+    { port: 10000, addresses: ["::", "0.0.0.0"], name: "Geräte", category: "APIs", image: "tools/api" },
+    { port: 900, addresses: ["192.168.1.1"], name: "Tool", category: "Weboberflächen" },
+    { port: 900, addresses: ["192.168.1.2"], name: "Tool", category: "Weboberflächen" },
+  ];
+  assert.deepEqual(sortedServices(services).map((s) => s.port), [900, 900, 10000]);
+  assert.equal(services[0].port, 10000);
+  assert.equal(new Set(services.map(serviceID)).size, 3);
+  assert.equal(serviceID(services[0]), serviceID({ ...services[0], name: "Neuer Name", addresses: ["0.0.0.0", "::"] }));
+  assert.deepEqual(filterServices(services, " GERÄTE ", "APIs"), [services[0]]);
+  assert.deepEqual(filterServices(services, "tools/api", ""), [services[0]]);
+  assert.deepEqual(filterServices(services, "900", "APIs"), []);
 });

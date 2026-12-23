@@ -10,31 +10,32 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/" aria-label="PortLister Startseite"><img src="/icon.svg" width="40" height="40" alt=""><span class="brand-name">Port<span>Lister</span></span></a>
-    <span class="local-label">LAN / VPN</span>
+    <a class="brand" href="/" aria-label="PortLister Startseite"><img src="/icon.svg" width="36" height="36" alt=""><span class="brand-name">Port<span>Lister</span></span></a>
+    <button id="menu-button" class="menu-button" type="button" aria-controls="navigation" aria-expanded="false"><span aria-hidden="true">☰</span> Ports &amp; Filter</button>
   </header>
+  <dialog id="navigation" class="drawer" aria-labelledby="navigation-title">
+    <div class="drawer-heading"><h2 id="navigation-title">Ports &amp; Filter</h2><button id="close-navigation" type="button" aria-label="Menü schließen" autofocus>✕</button></div>
+    <label>Im Menü suchen<input id="navigation-search" type="search" placeholder="Name, Port, Anwendung …" autocomplete="off"></label>
+    <label>Kategorie<select id="category"><option value="">Alle Kategorien</option></select></label>
+    <h3>Ports</h3>
+    <nav id="ports" aria-label="Dienste nach Port"></nav>
+    <p id="ports-empty" class="muted" hidden>Keine passenden Dienste.</p>
+  </dialog>
   <main>
-    <div class="eyebrow">DEIN SERVER. KLARER ÜBERBLICK.</div>
-    <h1>Alle Dienste.<br><span>Ein Überblick.</span></h1>
-    <p class="intro">Weboberflächen, APIs und TCP-Dienste dieses Servers. Automatisch erkannt, übersichtlich sortiert und direkt verlinkt.</p>
-    <div class="summary" aria-label="Dienstübersicht">
-      <div><strong id="total-count">–</strong><span>Dienste</span></div>
-      <div><strong id="web-count">–</strong><span>Web-UIs</span></div>
-      <div><strong id="api-count">–</strong><span>APIs</span></div>
+    <div class="overview">
+      <h1>Dienste</h1>
+      <div class="summary" aria-label="Dienstübersicht">
+        <span><strong id="total-count">–</strong> gesamt</span>
+        <span><strong id="web-count">–</strong> Web-UIs</span>
+        <span><strong id="api-count">–</strong> APIs</span>
+      </div>
     </div>
-    <div class="notices">
-      <p class="notice"><strong>Geschütztes Netz verwenden.</strong> Diese Version hat keine Anmeldung. Zugriff auf ein vertrauenswürdiges LAN/VPN begrenzen oder per Firewall bzw. Reverse Proxy schützen.</p>
-      <p class="notice">Die lokale Erkennung garantiert keine Erreichbarkeit von deinem Gerät. Firewall, DNS und Zertifikate können den Zugriff beeinflussen.</p>
-    </div>
-    <div class="toolbar">
-      <label class="search">Dienste durchsuchen<input id="search" type="search" placeholder="Name, Port oder Protokoll …" autocomplete="off"></label>
-      <label>Kategorie<select id="category"><option value="">Alle Kategorien</option></select></label>
-    </div>
-    <div class="statusline"><span id="count">Dienste werden geladen …</span><span id="updated"></span></div>
+    <label class="search">Schnellsuche<input id="search" type="search" placeholder="Port, Name oder Anwendung suchen …" autocomplete="off"></label>
+    <div class="statusline"><span id="count" aria-live="polite">Dienste werden geladen …</span><span id="updated"></span></div>
+    <div class="filter-state"><span id="active-filter"></span><button id="reset-filter" type="button" hidden>Filter zurücksetzen</button></div>
     <p id="error" class="warning" role="alert" hidden></p>
     <p id="empty" class="empty" hidden></p>
-    <div id="services" aria-live="polite"></div>
+    <div id="services" class="grid"></div>
   </main>
-  <footer><strong>PortLister</strong><span>Nur dieser Server · Automatische Aktualisierung</span></footer>
 </body>
 </html>

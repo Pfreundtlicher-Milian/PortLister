@@ -22,17 +22,15 @@
     <p id="ports-empty" class="muted" hidden>Keine passenden Dienste.</p>
   </dialog>
   <main>
-    <div class="overview">
-      <h1>Dienste</h1>
+    <div class="toolbar">
+      <input id="search" type="search" aria-label="Schnellsuche" placeholder="Port, Name oder Anwendung suchen …" autocomplete="off">
       <div class="summary" aria-label="Dienstübersicht">
         <span><strong id="total-count">–</strong> gesamt</span>
         <span><strong id="web-count">–</strong> Web-UIs</span>
         <span><strong id="api-count">–</strong> APIs</span>
       </div>
     </div>
-    <label class="search">Schnellsuche<input id="search" type="search" placeholder="Port, Name oder Anwendung suchen …" autocomplete="off"></label>
-    <div class="statusline"><span id="count" aria-live="polite">Dienste werden geladen …</span><span id="updated"></span></div>
-    <div class="filter-state"><span id="active-filter"></span><button id="reset-filter" type="button" hidden>Filter zurücksetzen</button></div>
+    <div class="statusline"><span id="count" aria-live="polite">Dienste werden geladen …</span><span class="filter-state"><span id="active-filter"></span><button id="reset-filter" type="button" hidden>Filter zurücksetzen</button></span><span id="updated"></span></div>
     <p id="error" class="warning" role="alert" hidden></p>
     <p id="empty" class="empty" hidden></p>
     <div id="services" class="grid"></div>

@@ -88,21 +88,23 @@ function createCard(service, url, docsUrl) {
   details.append(info);
   card.append(details);
   if (url) {
-    const label = service.url ? "Dienst öffnen" : service.kind === "webui" ? "Weboberfläche öffnen" :
-      service.docs_path ? "Dokumentation öffnen" :
-        service.api && service.schema_path ? "OpenAPI-Schema öffnen" : "HTTP-Endpunkt öffnen";
+    const label = service.url ? "Öffnen" : service.kind === "webui" ? "Web-UI öffnen" :
+      service.docs_path ? "Doku öffnen" :
+        service.api && service.schema_path ? "Schema öffnen" : "Öffnen";
+    const actions = element("div", "actions");
     const link = element("a", "open-link", label);
     link.href = url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    card.append(link);
+    actions.append(link);
     if (docsUrl) {
-      const docs = element("a", "open-link secondary", service.docs_path ? "API-Dokumentation" : "OpenAPI-Schema");
+      const docs = element("a", "open-link", "API-Doku");
       docs.href = docsUrl;
       docs.target = "_blank";
       docs.rel = "noopener noreferrer";
-      card.append(docs);
+      actions.append(docs);
     }
+    card.append(actions);
   } else {
     card.append(element("span", "detail no-link", "Kein Weblink"));
   }

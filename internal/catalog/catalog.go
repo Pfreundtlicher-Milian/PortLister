@@ -166,10 +166,12 @@ func (c *Catalog) Refresh(ctx context.Context) {
 					}
 				}
 				if result.API {
-					s.Category = "APIs"
 					s.Protocol = strings.ToUpper(result.Scheme) + " / API"
 					if result.SchemaPath != "" {
 						s.Protocol = strings.ToUpper(result.Scheme) + " / OpenAPI"
+					}
+					if result.Kind != "webui" {
+						s.Category = "APIs"
 					}
 				}
 				for _, override := range c.config.Overrides {

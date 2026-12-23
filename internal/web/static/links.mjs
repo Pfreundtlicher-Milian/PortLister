@@ -1,11 +1,8 @@
-export function serviceURL(service, base) {
-  if (service.url) {
-    const explicit = new URL(service.url);
-    if (!["http:", "https:"].includes(explicit.protocol) || explicit.username || explicit.password) {
-      throw new Error("Unzulässiger Dienstlink");
-    }
-    return explicit.href;
-  }
+function docsPath(service) {
+  return service.docs_path || (service.api ? service.schema_path : "") || "/";
+}
+
+function buildURL(service, base, path) {
   if (!["http", "https"].includes(service.scheme)) return null;
   if (!Number.isInteger(service.port) || service.port < 1 || service.port > 65535) {
     throw new Error("Ungültiger Dienstport");
@@ -15,7 +12,6 @@ export function serviceURL(service, base) {
   target.username = "";
   target.password = "";
   target.port = String(service.port);
-  const path = service.docs_path || (service.api ? service.schema_path : "") || "/";
   if (!["/", "/docs", "/redoc", "/openapi.json", "/swagger.json", "/v3/api-docs", "/api-docs",
     "/swagger", "/swagger-ui", "/swagger-ui/index.html", "/api/docs", "/graphql"].includes(path)) {
     throw new Error("Unzulässiger Dokumentationspfad");
@@ -24,6 +20,24 @@ export function serviceURL(service, base) {
   target.search = "";
   target.hash = "";
   return target.href;
+}
+
+export function serviceURL(service, base) {
+  if (service.url) {
+    const explicit = new URL(service.url);
+    if (!["http:", "https:"].includes(explicit.protocol) || explicit.username || explicit.password) {
+      throw new Error("Unzulässiger Dienstlink");
+    }
+    return explicit.href;
+  }
+  return buildURL(service, base, service.kind === "webui" ? "/" : docsPath(service));
+}
+
+// Additional link for web UIs that also expose an API schema or documentation.
+export function apiDocsURL(service, base) {
+  if (service.kind !== "webui" || !service.api) return null;
+  const path = docsPath(service);
+  return path === "/" ? null : buildURL(service, base, path);
 }
 
 export function groupServices(services) {

@@ -101,6 +101,8 @@ func Probe(ctx context.Context, address string, port int, timeout time.Duration)
 }
 
 func detectAPI(ctx context.Context, client *http.Client, base string, result *ProbeResult) {
+	// A real HTML root stays a web UI; a found schema only adds the API flag.
+	webUI := result.Kind == "webui"
 	for _, path := range []string{"/openapi.json", "/swagger.json", "/v3/api-docs", "/api-docs"} {
 		if ctx.Err() != nil {
 			return
@@ -110,9 +112,14 @@ func detectAPI(ctx context.Context, client *http.Client, base string, result *Pr
 			continue
 		}
 		if title := schemaTitle(page.Body); title != "" {
-			result.API, result.Kind = true, "api"
-			result.SchemaPath, result.Title = path, title
-			result.Evidence = "OpenAPI-Schema: " + path
+			result.API = true
+			result.SchemaPath = path
+			if webUI {
+				result.Evidence += "; OpenAPI-Schema: " + path
+			} else {
+				result.Kind, result.Title = "api", title
+				result.Evidence = "OpenAPI-Schema: " + path
+			}
 			break
 		}
 	}
@@ -128,13 +135,18 @@ func detectAPI(ctx context.Context, client *http.Client, base string, result *Pr
 		if marker == "" {
 			continue
 		}
-		if marker == "GraphQL-Oberfläche" && !result.API {
+		if marker == "GraphQL-Oberfläche" && !result.API && !webUI {
 			result.Kind = "api-hint"
 			result.DocsPath = path
 			result.Evidence = marker + ": " + path + " (Hinweis)"
 		} else if marker != "GraphQL-Oberfläche" {
-			result.API, result.Kind, result.DocsPath = true, "api", path
-			if result.SchemaPath == "" {
+			result.API, result.DocsPath = true, path
+			if !webUI {
+				result.Kind = "api"
+			}
+			if webUI {
+				result.Evidence += "; " + marker + ": " + path
+			} else if result.SchemaPath == "" {
 				result.Evidence = marker + ": " + path
 				if title := ReadTitle(strings.NewReader(string(page.Body))); title != "" {
 					result.Title = title

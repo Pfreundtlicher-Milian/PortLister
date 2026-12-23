@@ -1,4 +1,4 @@
-import { filterServices, groupServices, serviceID, serviceURL, sortedServices } from "./links.mjs";
+import { apiDocsURL, filterServices, groupServices, serviceID, serviceURL, sortedServices } from "./links.mjs";
 
 const byId = (id) => document.getElementById(id);
 const element = (tag, className, text) => {
@@ -59,7 +59,7 @@ function reconcile(parent, nodes) {
   });
 }
 
-function createCard(service, url) {
+function createCard(service, url, docsUrl) {
   const card = element("article", "card");
   card.id = serviceID(service);
   card.tabIndex = -1;
@@ -67,9 +67,9 @@ function createCard(service, url) {
   const top = element("div", "card-top");
   top.append(element("span", "port", `:${service.port}`));
   const badges = element("div", "badges");
+  if (service.kind === "webui") badges.append(element("span", "badge", "Web-UI"));
   if (service.api) badges.append(element("span", "badge api", "API"));
   else if (service.kind === "api-hint") badges.append(element("span", "badge", "API-Hinweis"));
-  else if (service.kind === "webui") badges.append(element("span", "badge", "Web-UI"));
   if (service.stale) badges.append(element("span", "badge stale", "Veraltet"));
   top.append(badges);
   card.append(top, element("h2", "", service.name));
@@ -88,14 +88,21 @@ function createCard(service, url) {
   details.append(info);
   card.append(details);
   if (url) {
-    const label = service.url ? "Dienst öffnen" : service.docs_path ? "Dokumentation öffnen" :
-      service.api && service.schema_path ? "OpenAPI-Schema öffnen" :
-        service.kind === "webui" ? "Weboberfläche öffnen" : "HTTP-Endpunkt öffnen";
+    const label = service.url ? "Dienst öffnen" : service.kind === "webui" ? "Weboberfläche öffnen" :
+      service.docs_path ? "Dokumentation öffnen" :
+        service.api && service.schema_path ? "OpenAPI-Schema öffnen" : "HTTP-Endpunkt öffnen";
     const link = element("a", "open-link", label);
     link.href = url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     card.append(link);
+    if (docsUrl) {
+      const docs = element("a", "open-link secondary", service.docs_path ? "API-Dokumentation" : "OpenAPI-Schema");
+      docs.href = docsUrl;
+      docs.target = "_blank";
+      docs.rel = "noopener noreferrer";
+      card.append(docs);
+    }
   } else {
     card.append(element("span", "detail no-link", "Kein Weblink"));
   }
@@ -119,11 +126,13 @@ function render() {
   for (const service of filtered) portCounts.set(service.port, (portCounts.get(service.port) || 0) + 1);
   for (const service of filtered) {
     const id = serviceID(service);
-    const url = serviceURL(service, snapshot.public_base_url || window.location.href);
-    const signature = JSON.stringify({ ...service, observed_at: service.stale ? service.observed_at : null, url });
+    const base = snapshot.public_base_url || window.location.href;
+    const url = serviceURL(service, base);
+    const docsUrl = apiDocsURL(service, base);
+    const signature = JSON.stringify({ ...service, observed_at: service.stale ? service.observed_at : null, url, docsUrl });
     let cached = cards.get(id);
     if (!cached || cached.signature !== signature) {
-      const card = createCard(service, url);
+      const card = createCard(service, url, docsUrl);
       if (cached) {
         card.querySelector("details").open = cached.node.querySelector("details").open;
         const active = document.activeElement;

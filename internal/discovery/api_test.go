@@ -47,6 +47,28 @@ func TestProbeRecognizesAPIWithDocsDespiteRoot404(t *testing.T) {
 	}
 }
 
+func TestWebUIWithAPISchemaStaysWebUI(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, `<html><head><title>Servicezeiten</title></head><body>UI</body></html>`)
+		case "/openapi.json":
+			fmt.Fprint(w, apiSchema)
+		case "/docs":
+			fmt.Fprint(w, `<html><script>SwaggerUIBundle({url:"/openapi.json"})</script></html>`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	result := probeTestServer(t, server, time.Second)
+	if result.Kind != "webui" || !result.API || result.Title != "Servicezeiten" ||
+		result.DocsPath != "/docs" || result.SchemaPath != "/openapi.json" {
+		t.Fatalf("web UI with API misclassified: %+v", result)
+	}
+}
+
 func TestProbeDoesNotTreatJSONOrSPAFallbackAsOpenAPI(t *testing.T) {
 	for _, body := range []string{
 		`{"message":"API is running"}`,

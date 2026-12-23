@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterServices, groupServices, serviceID, serviceURL, sortedServices } from "./static/links.mjs";
+import { apiDocsURL, filterServices, groupServices, serviceID, serviceURL, sortedServices } from "./static/links.mjs";
 
 test("Links nutzen dynamische Hostnamen und das erkannte Schema", () => {
   assert.equal(serviceURL({ scheme: "http", port: 3000 }, "https://server.lan:8080/"), "http://server.lan:3000/");
@@ -65,6 +65,14 @@ test("Zusätzliche bestätigte Pfade und GraphQL-Hinweise erhalten sichere Links
   assert.equal(serviceURL({ scheme: "http", port: 9000, kind: "api-hint", docs_path: "/graphql" }, "http://host/"), "http://host:9000/graphql");
   assert.equal(serviceURL({ scheme: "http", port: 9000, kind: "api-hint" }, "http://host/"), "http://host:9000/");
   assert.throws(() => serviceURL({ scheme: "http", port: 9000, docs_path: "/unknown" }, "http://host/"));
+});
+
+test("Weboberfläche mit API öffnet die Oberfläche und bietet die Dokumentation separat an", () => {
+  const service = { scheme: "http", port: 8010, kind: "webui", api: true, docs_path: "/docs", schema_path: "/openapi.json" };
+  assert.equal(serviceURL(service, "http://host/"), "http://host:8010/");
+  assert.equal(apiDocsURL(service, "http://host/"), "http://host:8010/docs");
+  assert.equal(apiDocsURL({ ...service, docs_path: "" }, "http://host/"), "http://host:8010/openapi.json");
+  assert.equal(apiDocsURL({ ...service, kind: "api" }, "http://host/"), null);
 });
 
 test("Port-Navigation sortiert numerisch, filtert Hinweise und behält eindeutige IDs", () => {
